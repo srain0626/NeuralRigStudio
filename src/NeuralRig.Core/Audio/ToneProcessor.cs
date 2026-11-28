@@ -3,6 +3,28 @@ using System.Runtime.CompilerServices;
 
 namespace NeuralRigStudio.Audio;
 
+public enum OutputLimiterMode
+{
+    SoftKnee = 0,
+    Brickwall = 1,
+    AutoLevel = 2,
+}
+
+public readonly record struct InputCalibrationSnapshot(
+    bool Active,
+    bool Done,
+    bool TooQuiet,
+    float ProgressPct,
+    float PeakDb,
+    float SuggestedDb);
+
+public readonly record struct MetronomeSnapshot(
+    bool Enabled,
+    float Volume,
+    int BeatsPerBar,
+    int Subdiv,
+    int CurrentBeat);
+
 /// <summary>
 /// 실시간 ASIO 콜백 스레드용 무할당·락프리 AVX2/FMA 신경망 톤 프로세서.
 /// - v3 공식 NAM 호환 Multi-Block Gated Dilated WaveNet (FullRig / AmpHeadOnly+CabIR)
@@ -64,6 +86,35 @@ public sealed class ToneProcessor
     private float _rtInPeakR;
     private int _rtInClipFlag;
     private int _rtOutClipFlag;
+
+    // v3.3: Auto Input Calibration, Output Limiter / Auto-Level & Metronome (RT 0 B alloc)
+    private int _calActive;
+    private int _calRemainingSamples;
+    private int _calTotalSamples;
+    private float _calPeakLinear;
+    private int _calDone;
+    private int _calTooQuiet;
+    private float _calSuggestedDb;
+    private float _calBaseGainDb;
+
+    private int _limiterMode; // 0=SoftKnee, 1=Brickwall, 2=AutoLevel
+    private float _limEnv;
+    private float _limReleaseCoeff = 0.99965f;
+    private float _autoLvlRmsSq = 0.025f;
+    private float _autoLvlGain = 1.0f;
+    private float _autoLvlEnvCoeff = 0.0002f;
+    private float _autoLvlGainCoeff = 0.0001f;
+
+    private int _metroEnabled;
+    private float _metroVolume = 0.45f;
+    private int _metroBeatsPerBar = 4;
+    private int _metroSubdiv = 1; // 1=quarter, 2=eighth
+    private int _metroCurrentBeat;
+    private int _metroStepIdx;
+    private int _metroSampleCounter;
+    private float _metroClickEnv;
+    private float _metroClickPhase;
+    private float _metroClickFreq = 1050f;
 
     public WhiteBoxAmpEngine WhiteBox { get; } = new();
     public SignalChainEngine Chain { get; } = new();
@@ -194,6 +245,110 @@ public sealed class ToneProcessor
     {
         get => Volatile.Read(ref _gateThreshDb);
         set => Volatile.Write(ref _gateThreshDb, Math.Clamp(value, -80f, -20f));
+    }
+
+    public OutputLimiterMode LimiterMode
+    {
+        get => (OutputLimiterMode)Math.Clamp(Volatile.Read(ref _limiterMode), 0, 2);
+        set => Volatile.Write(ref _limiterMode, Math.Clamp((int)value, 0, 2));
+    }
+
+    public bool MetronomeEnabled => Volatile.Read(ref _metroEnabled) == 1;
+
+    public void StartInputCalibration(float currentInputGainDb, float durationSec = 2.5f)
+    {
+        int total = Math.Max(_sampleRate, (int)MathF.Round(Math.Clamp(durationSec, 1.0f, 5.0f) * Math.Max(8000, _sampleRate)));
+        Volatile.Write(ref _calTotalSamples, total);
+        Volatile.Write(ref _calRemainingSamples, total);
+        Volatile.Write(ref _calPeakLinear, 0f);
+        Volatile.Write(ref _calBaseGainDb, Math.Clamp(currentInputGainDb, -24f, 24f));
+        Volatile.Write(ref _calSuggestedDb, Math.Clamp(currentInputGainDb, -24f, 24f));
+        Volatile.Write(ref _calTooQuiet, 0);
+        Volatile.Write(ref _calDone, 0);
+        Volatile.Write(ref _calActive, 1);
+    }
+
+    public void CancelInputCalibration()
+    {
+        Volatile.Write(ref _calActive, 0);
+        Volatile.Write(ref _calDone, 0);
+    }
+
+    public InputCalibrationSnapshot GetCalibrationSnapshot()
+    {
+        bool active = Volatile.Read(ref _calActive) == 1;
+        bool done = Volatile.Read(ref _calDone) == 1;
+        bool tooQuiet = Volatile.Read(ref _calTooQuiet) == 1;
+        int total = Math.Max(1, Volatile.Read(ref _calTotalSamples));
+        int rem = Math.Clamp(Volatile.Read(ref _calRemainingSamples), 0, total);
+        float progressPct = done ? 100f : (active ? MathF.Round(((float)(total - rem) / total) * 100f, 1) : 0f);
+        float pk = Volatile.Read(ref _calPeakLinear);
+        float peakDb = pk > 1e-5f ? MathF.Round(20f * MathF.Log10(pk), 1) : -96f;
+        float sug = MathF.Round(Volatile.Read(ref _calSuggestedDb), 1);
+        return new InputCalibrationSnapshot(active, done, tooQuiet, progressPct, peakDb, sug);
+    }
+
+    public void SetMetronome(bool? enabled = null, float? volume = null, int? beatsPerBar = null, int? subdiv = null)
+    {
+        if (volume.HasValue)
+            Volatile.Write(ref _metroVolume, Math.Clamp(volume.Value, 0f, 1.2f));
+        if (beatsPerBar.HasValue)
+            Volatile.Write(ref _metroBeatsPerBar, Math.Clamp(beatsPerBar.Value, 2, 7));
+        if (subdiv.HasValue)
+            Volatile.Write(ref _metroSubdiv, subdiv.Value >= 2 ? 2 : 1);
+        if (enabled.HasValue)
+        {
+            bool next = enabled.Value;
+            if (next && Volatile.Read(ref _metroEnabled) == 0)
+            {
+                Volatile.Write(ref _metroSampleCounter, 0);
+                Volatile.Write(ref _metroCurrentBeat, 0);
+                Volatile.Write(ref _metroStepIdx, 0);
+                _metroClickEnv = 0f;
+            }
+            Volatile.Write(ref _metroEnabled, next ? 1 : 0);
+        }
+    }
+
+    public MetronomeSnapshot GetMetronomeSnapshot() => new(
+        Volatile.Read(ref _metroEnabled) == 1,
+        MathF.Round(Volatile.Read(ref _metroVolume), 2),
+        Math.Clamp(Volatile.Read(ref _metroBeatsPerBar), 2, 7),
+        Volatile.Read(ref _metroSubdiv) >= 2 ? 2 : 1,
+        Math.Max(0, Volatile.Read(ref _metroCurrentBeat)));
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void AdvanceInputCalibrationRt(float rawPkL, float rawPkR, int frames)
+    {
+        if (Volatile.Read(ref _calActive) == 0 || frames <= 0) return;
+        float blkPk = MathF.Max(rawPkL, rawPkR);
+        float prevPk = Volatile.Read(ref _calPeakLinear);
+        if (blkPk > prevPk)
+            Volatile.Write(ref _calPeakLinear, blkPk);
+
+        int rem = Volatile.Read(ref _calRemainingSamples) - frames;
+        if (rem > 0)
+        {
+            Volatile.Write(ref _calRemainingSamples, rem);
+            return;
+        }
+
+        Volatile.Write(ref _calRemainingSamples, 0);
+        float peak = MathF.Max(blkPk, prevPk);
+        if (peak < 0.003162f) // < -50 dBFS -> signal too quiet / unplugged
+        {
+            Volatile.Write(ref _calTooQuiet, 1);
+            Volatile.Write(ref _calSuggestedDb, Volatile.Read(ref _calBaseGainDb));
+        }
+        else
+        {
+            float peakDb = 20f * MathF.Log10(peak);
+            float targetDb = Math.Clamp(MathF.Round((-6.0f - peakDb) * 2f) / 2f, -24f, 24f);
+            Volatile.Write(ref _calTooQuiet, 0);
+            Volatile.Write(ref _calSuggestedDb, targetDb);
+        }
+        Volatile.Write(ref _calDone, 1);
+        Volatile.Write(ref _calActive, 0);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -327,6 +482,9 @@ public sealed class ToneProcessor
         WhiteBox.Prepare(_maxFrames, _sampleRate);
         Chain.Prepare(_maxFrames, _sampleRate);
         Looper.Prepare(_sampleRate, maxSeconds: 60);
+        _limReleaseCoeff = MathF.Exp(-1f / MathF.Max(1f, 0.060f * _sampleRate));
+        _autoLvlEnvCoeff = 1f - MathF.Exp(-1f / MathF.Max(1f, 0.120f * _sampleRate));
+        _autoLvlGainCoeff = 1f - MathF.Exp(-1f / MathF.Max(1f, 0.250f * _sampleRate));
         ResetState();
     }
 
@@ -349,6 +507,12 @@ public sealed class ToneProcessor
         _gateHoldSamples = 0;
         _compEnv = 0f;
         _dcX1L = _dcY1L = _dcX1R = _dcY1R = 0f;
+        _limEnv = 0f;
+        _autoLvlRmsSq = 0.025f;
+        _autoLvlGain = 1.0f;
+        _metroSampleCounter = 0;
+        _metroClickEnv = 0f;
+        _metroClickPhase = 0f;
         _smoothInitialized = false;
         Volatile.Write(ref _rtInPeakL, 0f);
         Volatile.Write(ref _rtInPeakR, 0f);
@@ -367,6 +531,7 @@ public sealed class ToneProcessor
             if (al > pkL) pkL = al;
             if (ar > pkR) pkR = ar;
         }
+        AdvanceInputCalibrationRt(pkL, pkR, frames);
         RecordInputPeakRt(pkL, pkR);
     }
 
@@ -388,13 +553,77 @@ public sealed class ToneProcessor
         _dcX1R = outR;
         _dcY1R = yR;
 
+        int limMode = Volatile.Read(ref _limiterMode);
+        if (limMode == 2) // AutoLevel + Brickwall (-16 dBFS target RMS, -0.3 dBFS ceiling)
+        {
+            float energy = 0.5f * (yL * yL + yR * yR);
+            if (energy > 6.31e-5f) // -42 dBFS noise floor gate
+                _autoLvlRmsSq += _autoLvlEnvCoeff * (energy - _autoLvlRmsSq);
+            float targetGain = Math.Clamp(0.158f / MathF.Sqrt(MathF.Max(_autoLvlRmsSq, 1e-6f)), 0.316f, 3.162f);
+            _autoLvlGain += _autoLvlGainCoeff * (targetGain - _autoLvlGain);
+            yL *= _autoLvlGain;
+            yR *= _autoLvlGain;
+        }
+
         float aL = MathF.Abs(yL);
         float aR = MathF.Abs(yR);
         float m = aL > aR ? aL : aR;
         if (m > preLimMax) preLimMax = m;
 
-        finalL = SoftKneeCeiling(yL);
-        finalR = SoftKneeCeiling(yR);
+        if (limMode == 0)
+        {
+            finalL = SoftKneeCeiling(yL);
+            finalR = SoftKneeCeiling(yR);
+            return;
+        }
+
+        // Stereo-linked -0.3 dBFS (0.966) Brickwall ceiling
+        _limEnv = m > _limEnv ? m : _limEnv * _limReleaseCoeff;
+        float limG = _limEnv > 0.966f ? 0.966f / _limEnv : 1f;
+        finalL = Math.Clamp(yL * limG, -0.985f, 0.985f);
+        finalR = Math.Clamp(yR * limG, -0.985f, 0.985f);
+    }
+
+    public void MixMetronomeRt(Span<float> chL, Span<float> chR, int frames, float bpm)
+    {
+        if (Volatile.Read(ref _metroEnabled) == 0 || frames <= 0) return;
+
+        int sr = Math.Max(8000, _sampleRate);
+        int beats = Math.Clamp(Volatile.Read(ref _metroBeatsPerBar), 2, 7);
+        int subdiv = Volatile.Read(ref _metroSubdiv) >= 2 ? 2 : 1;
+        float vol = Volatile.Read(ref _metroVolume);
+        int samplesPerStep = Math.Max(64, (int)Math.Round((60.0 / Math.Clamp(bpm, 40f, 280f)) * sr / subdiv));
+        float decay = MathF.Exp(-1f / MathF.Max(1f, 0.012f * sr));
+        int totalSteps = beats * subdiv;
+
+        int n = Math.Min(frames, Math.Min(chL.Length, chR.Length));
+        for (int i = 0; i < n; i++)
+        {
+            if (_metroSampleCounter <= 0)
+            {
+                int step = _metroStepIdx % totalSteps;
+                int beatIdx = step / subdiv;
+                bool isDownbeat = step == 0;
+                bool isBeat = (step % subdiv) == 0;
+                Volatile.Write(ref _metroCurrentBeat, beatIdx);
+                _metroClickFreq = isDownbeat ? 1600f : (isBeat ? 1050f : 780f);
+                _metroClickEnv = isDownbeat ? 0.85f : (isBeat ? 0.62f : 0.38f);
+                _metroClickPhase = 0f;
+                _metroStepIdx = step + 1;
+                _metroSampleCounter = samplesPerStep;
+            }
+            _metroSampleCounter--;
+
+            if (_metroClickEnv > 1e-4f)
+            {
+                float click = MathF.Sin(_metroClickPhase) * _metroClickEnv * vol * 0.55f;
+                _metroClickPhase += 2f * MathF.PI * _metroClickFreq / sr;
+                if (_metroClickPhase > 2f * MathF.PI) _metroClickPhase -= 2f * MathF.PI;
+                _metroClickEnv *= decay;
+                chL[i] = Math.Clamp(chL[i] + click, -0.99f, 0.99f);
+                chR[i] = Math.Clamp(chR[i] + click, -0.99f, 0.99f);
+            }
+        }
     }
 
     /// <summary>

@@ -324,13 +324,29 @@ public sealed class AntigravityToneArchitect
             new("amp_be100", "LA Brown Eye 100", "amp", new float[]{6.9f,5.0f,6.4f,5.8f,5.5f,3.5f,6.0f,0f}, AmpRanges,
                 "Friedman BE-100 Boutique Hot-Rodded Plexi",
                 "Friedman BE-100", new[]{"Friedman","BE-100","BE100","Brown Eye","프리드먼"}),
+            new("amp_svt", "SVT-CL Tube Bass Amp", "amp", new float[]{5.8f,5.6f,5.4f,5.2f,5.8f,3.0f,4.5f,1f},
+                new[]{(0f,10f),(0f,10f),(0f,10f),(0f,10f),(0f,10f),(0f,10f),(0f,10f),(0f,1f)},
+                "Ampeg SVT-CL 300W Tube Bass Amp (P0=Gain,P1=Bass,P2=Mid,P3=Treble,P4=Master,P5=MidFreq,P6=UltraHi,P7=UltraLo)",
+                "Ampeg SVT-CL Classic", new[]{"Ampeg","SVT","SVT-CL","Bass Amp","앰펙","베이스 앰프"}),
+            new("amp_b7k", "Microtubes B7K Crossover", "amp", new float[]{6.2f,60f,5.6f,5.4f,6.0f,5.5f,5.8f},
+                new[]{(0f,10f),(0f,100f),(0f,10f),(0f,10f),(0f,10f),(0f,10f),(0f,10f)},
+                "Darkglass B7K Parallel Clean-Low / Driven-High Bass Preamp (P0=Drive,P1=Blend%,P2=Bass,P3=LoMid,P4=HiMid,P5=Treble,P6=Level)",
+                "Darkglass Microtubes B7K Ultra", new[]{"Darkglass","B7K","Microtubes","Bass Drive","다크글라스","베이스"}),
+            new("amp_bass_di", "Studio Bass DI Preamp", "amp", new float[]{4.2f,35f,5.4f,5.2f,5.5f,5.0f,6.0f},
+                new[]{(0f,10f),(0f,100f),(0f,10f),(0f,10f),(0f,10f),(0f,10f),(0f,10f)},
+                "Transformer Bass DI Preamp (P0=Drive,P1=Blend%,P2=Bass,P3=Mid,P4=Treble,P5=Presence,P6=Level)",
+                "SansAmp / Noble Bass DI Preamp", new[]{"Bass DI","Noble","SansAmp","DI Box","베이스 DI"}),
+            new("amp_acoustic", "Class-A Acoustic Preamp", "amp", new float[]{4.5f,5.2f,4.8f,5.8f,160f,-6.0f,5.8f,0f},
+                new[]{(0f,10f),(0f,10f),(0f,10f),(0f,10f),(70f,450f),(-18f,0f),(0f,10f),(0f,1f)},
+                "Class-A Acoustic Guitar Preamp + Notch EQ (P0=Gain,P1=Bass,P2=Mid,P3=Treble,P4=NotchHz,P5=NotchCut,P6=Level,P7=Phase)",
+                "Acoustic Class-A Preamp & Feedback Notch", new[]{"Acoustic","Piezo","Notch","통기타","어쿠스틱"}),
 
             // ── NAM (1) ──
             new("nam_capture", "NAM Neural Capture", "nam", new float[]{0f,0f,100f}, new[]{(-12f,12f),(-12f,12f),(0f,100f)},
                 "Neural Amp Modeler Block (P0=In dB,P1=Out dB,P2=Mix%)",
                 "Neural Amp Modeler (.nam)", new[]{"NAM","Neural Amp Modeler","Neural Capture","뉴럴캡처"}),
 
-            // ── CAB (8) ──
+            // ── CAB (13) ──
             new("cab_v30", "4x12 Brit Vintage 30", "cab", new float[]{80f,9500f,0f}, CabRanges,
                 "4x12 Celestion V30 (P0=LowCut Hz,P1=HighCut Hz,P2=Level dB)",
                 "4x12 Celestion Vintage 30", new[]{"Celestion","Vintage 30","V30","4x12 V30","셀레스천","빈티지30"}),
@@ -355,6 +371,21 @@ public sealed class AntigravityToneArchitect
             new("cab_jensen112", "1x12 US Vintage Open Back", "cab", new float[]{70f,11800f,0f}, CabRanges,
                 "1x12 Fender Jensen Open Back",
                 "1x12 Fender Jensen C12N Open Back", new[]{"Fender","Jensen","C12N","1x12 Fender","펜더","젠센"}),
+            new("cab_bass810", "8x10 Classic Sealed Bass", "cab", new float[]{40f,6200f,0f}, CabRanges,
+                "Ampeg SVT-810E Sealed 8x10 Bass Cabinet",
+                "Ampeg SVT-810E 8x10 Fridge", new[]{"Ampeg","8x10","Bass Cab","SVT-810","베이스 캐비넷"}),
+            new("cab_bass410", "4x10 Modern Bass + Horn", "cab", new float[]{42f,9800f,0f}, CabRanges,
+                "Modern 4x10 Bass Cabinet with Tweeter Horn",
+                "Gallien / Darkglass 4x10 + Horn", new[]{"4x10","Bass Cab","Darkglass","Horn","베이스 캐비넷"}),
+            new("cab_ac_dread", "Dreadnought Body IR", "cab", new float[]{60f,14000f,0f}, CabRanges,
+                "Steel-String Dreadnought Acoustic Body Resonance IR",
+                "Martin D-28 Dreadnought Body IR", new[]{"Acoustic","Dreadnought","D-28","어쿠스틱","통기타","드레드넛"}),
+            new("cab_ac_om", "OM Fingerstyle Body IR", "cab", new float[]{65f,14500f,0f}, CabRanges,
+                "OM / Auditorium Fingerstyle Acoustic Body IR",
+                "Orchestra Model OM Acoustic Body IR", new[]{"Acoustic","OM","Fingerstyle","어쿠스틱","통기타"}),
+            new("cab_ac_nylon", "Classical Nylon Body IR", "cab", new float[]{58f,12000f,0f}, CabRanges,
+                "Concert Classical Nylon Guitar Body IR",
+                "Classical Nylon Concert Guitar IR", new[]{"Acoustic","Nylon","Classical","클래식 기타","나일론"}),
 
             // ── DRIVE / DIST / FUZZ / BOOST (25) ──
             new("od_ts808", "Green Screamer 808", "drive", new float[]{3.5f,5.8f,6.2f}, Drive3Ranges,
@@ -877,7 +908,11 @@ public sealed class AntigravityToneArchitect
 
         // Amps
         string? ampId = null;
-        if (ContainsAny(low, "jc120", "jc-120", "재즈코러스")) ampId = "amp_jc120";
+        if (ContainsAny(low, "svt", "암펙", "ampeg")) ampId = "amp_svt";
+        else if (ContainsAny(low, "b7k", "darkglass", "다크글라스", "모던 베이스", "modern bass")) ampId = "amp_b7k";
+        else if (ContainsAny(low, "베이스 di", "bass di", "베이스", "bass")) ampId = "amp_bass_di";
+        else if (ContainsAny(low, "어쿠스틱", "통기타", "acoustic", "piezo", "클래식 기타", "나일론", "nylon", "fingerstyle")) ampId = "amp_acoustic";
+        else if (ContainsAny(low, "jc120", "jc-120", "재즈코러스")) ampId = "amp_jc120";
         else if (ContainsAny(low, "렉티", "dual rectifier", "recto")) ampId = "amp_recto";
         else if (ContainsAny(low, "5153", "5150")) ampId = "amp_5153";
         else if (ContainsAny(low, "플렉시", "plexi")) ampId = "amp_plexi";
@@ -892,7 +927,12 @@ public sealed class AntigravityToneArchitect
 
         // Cabs
         string? cabId = null;
-        if (ContainsAny(low, "1960a")) cabId = "cab_1960a";
+        if (ContainsAny(low, "8x10", "810", "svt")) cabId = "cab_bass810";
+        else if (ContainsAny(low, "4x10", "410", "베이스", "bass")) cabId = "cab_bass410";
+        else if (ContainsAny(low, "나일론", "nylon", "클래식")) cabId = "cab_ac_nylon";
+        else if (ContainsAny(low, "fingerstyle", "핑거스타일", "om")) cabId = "cab_ac_om";
+        else if (ContainsAny(low, "어쿠스틱", "통기타", "acoustic", "dreadnought")) cabId = "cab_ac_dread";
+        else if (ContainsAny(low, "1960a")) cabId = "cab_1960a";
         else if (ContainsAny(low, "1960bv")) cabId = "cab_1960bv";
         else if (ContainsAny(low, "mesa 4x12", "메사 캐비넷")) cabId = "cab_mesa412";
         else if (ContainsAny(low, "알니코", "alnico")) cabId = "cab_alnico";

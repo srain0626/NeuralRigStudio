@@ -95,6 +95,7 @@ public sealed class PluginWebBridge : IDisposable
         _kernel.Processor.WetMix = Math.Clamp(_settings.ToneMixPct, 0f, 100f) / 100f;
         _kernel.Processor.OutputGainDb = Math.Clamp(_settings.ToneGainDb, -12f, 12f);
         _kernel.Processor.GateThresholdDb = Math.Clamp(_settings.ToneGateDb, -80f, -20f);
+        _kernel.Processor.LimiterMode = (OutputLimiterMode)Math.Clamp(_settings.OutputLimiterMode, 0, 2);
         _kernel.SyncParamsFromEngine();
         SyncVisualizerCabIr();
     }
@@ -187,8 +188,10 @@ public sealed class PluginWebBridge : IDisposable
         bool running = _kernel.IsRunning;
         var looper = _kernel.Processor.Looper.GetSnapshot();
         var recorder = _kernel.Recorder.GetSnapshot();
+        var autoCal = _kernel.Processor.GetCalibrationSnapshot();
+        var metro = _kernel.Processor.GetMetronomeSnapshot();
         bool looperActive = _kernel.Processor.Looper.State is LooperState.Recording or LooperState.Playing or LooperState.Overdubbing;
-        bool settled = !running && !_guitarAnalyzer.IsActive && !recorder.Recording && !recorder.ReampPlaying && !looperActive && _meterL == 0f && _meterR == 0f && _inMeterL == 0f && _inMeterR == 0f && !clip && !inClip;
+        bool settled = !running && !_guitarAnalyzer.IsActive && !autoCal.Active && !metro.Enabled && !recorder.Recording && !recorder.ReampPlaying && !looperActive && _meterL == 0f && _meterR == 0f && _inMeterL == 0f && _inMeterR == 0f && !clip && !inClip;
         if (settled && _wasIdleSettled)
             return;
         _wasIdleSettled = settled;
@@ -222,6 +225,8 @@ public sealed class PluginWebBridge : IDisposable
             InMeterL = MathF.Round(_inMeterL, 4),
             InMeterR = MathF.Round(_inMeterR, 4),
             InClip = inClip,
+            AutoCal = autoCal,
+            Metronome = metro,
             GuitarAnalysis = guitarAnalysis,
             Latency = new PluginLatencyDto
             {
@@ -279,6 +284,11 @@ public sealed class PluginWebBridge : IDisposable
                 "updateWhiteBoxParams" => SerializeEl(UpdateWhiteBoxParams(payload), PluginJsonContext.Default.PluginWhiteBoxResDto),
                 "updateSignalChain" => SerializeEl(UpdateSignalChain(payload), PluginJsonContext.Default.PluginUpdateChainResDto),
                 "setIoGain" => SerializeEl(HandleSetIoGain(payload), PluginJsonContext.Default.PluginIoGainResDto),
+                "startAutoInputCal" => SerializeEl(HandleStartAutoInputCal(payload), PluginJsonContext.Default.InputCalibrationSnapshot),
+                "cancelAutoInputCal" => SerializeEl(HandleCancelAutoInputCal(), PluginJsonContext.Default.InputCalibrationSnapshot),
+                "getAutoInputCal" => SerializeEl(_kernel.Processor.GetCalibrationSnapshot(), PluginJsonContext.Default.InputCalibrationSnapshot),
+                "setMetronome" => SerializeEl(HandleSetMetronome(payload), PluginJsonContext.Default.MetronomeSnapshot),
+                "saveSetlist" => SerializeEl(HandleSaveSetlist(payload), PluginJsonContext.Default.PluginSetlistResDto),
                 "saveUserPreset" => SerializeEl(SaveUserPreset(payload), PluginJsonContext.Default.PluginSavedPresetsResDto),
                 "deleteUserPreset" => SerializeEl(DeleteUserPreset(GetStr(payload, "presetId")), PluginJsonContext.Default.PluginSavedPresetsResDto),
                 "selectTone" => SerializeEl(SelectTone(GetStr(payload, "id")), PluginJsonContext.Default.PluginSelectToneResDto),
@@ -398,6 +408,10 @@ public sealed class PluginWebBridge : IDisposable
             WhiteBox = _kernel.Processor.WhiteBox.GetParamsSnapshot(),
             SignalChain = _kernel.Processor.Chain.GetConfigSnapshot(),
             IoGainLock = _settings.IoGainLock,
+            OutputLimiterMode = _settings.OutputLimiterMode,
+            SetlistPresetIds = _settings.SetlistPresetIds ?? new List<string>(),
+            Metronome = _kernel.Processor.GetMetronomeSnapshot(),
+            AutoCal = _kernel.Processor.GetCalibrationSnapshot(),
             SavedPresets = _settings.SavedPresets ?? new List<SignalChainConfigDto>(),
             GuitarProfiles = _settings.GuitarProfiles ?? new List<GuitarProfileDto>(),
             ActiveGuitarProfileId = _settings.ActiveGuitarProfileId ?? "",
@@ -600,11 +614,22 @@ public sealed class PluginWebBridge : IDisposable
             _settings.IoGainLock = nextLock;
         }
 
+        int? limiterMode = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("outputLimiterMode", out var limEl) && limEl.TryGetInt32(out int limVal)
+            ? Math.Clamp(limVal, 0, 2)
+            : null;
+        bool limiterChanged = false;
+        if (limiterMode.HasValue)
+        {
+            limiterChanged = _settings.OutputLimiterMode != limiterMode.Value;
+            _settings.OutputLimiterMode = limiterMode.Value;
+            _kernel.Processor.LimiterMode = (OutputLimiterMode)limiterMode.Value;
+        }
+
         _kernel.SetIoGainFromUi(inDb, outDb);
         _settings.SignalChain ??= new SignalChainConfigDto();
         if (inDb.HasValue) _settings.SignalChain.InputGainDb = inDb.Value;
         if (outDb.HasValue) _settings.SignalChain.OutputGainDb = outDb.Value;
-        if (commit || lockChanged)
+        if (commit || lockChanged || limiterChanged)
             _settings.Save();
 
         return new PluginIoGainResDto
@@ -613,6 +638,66 @@ public sealed class PluginWebBridge : IDisposable
             InputGainDb = _settings.SignalChain.InputGainDb,
             OutputGainDb = _settings.SignalChain.OutputGainDb,
             IoGainLock = _settings.IoGainLock,
+            OutputLimiterMode = _settings.OutputLimiterMode,
+        };
+    }
+
+    private InputCalibrationSnapshot HandleStartAutoInputCal(JsonElement payload)
+    {
+        float durSec = GetFloat(payload, "durationSec", 2.5f);
+        float curDb = _settings.SignalChain?.InputGainDb ?? 0f;
+        _kernel.Processor.StartInputCalibration(curDb, durSec);
+        return _kernel.Processor.GetCalibrationSnapshot();
+    }
+
+    private InputCalibrationSnapshot HandleCancelAutoInputCal()
+    {
+        _kernel.Processor.CancelInputCalibration();
+        return _kernel.Processor.GetCalibrationSnapshot();
+    }
+
+    private MetronomeSnapshot HandleSetMetronome(JsonElement payload)
+    {
+        bool? enabled = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("enabled", out var eEl) &&
+                        eEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? eEl.ValueKind == JsonValueKind.True
+            : null;
+        int? beatsPerBar = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("beatsPerBar", out var bpEl) && bpEl.TryGetInt32(out int bpv)
+            ? bpv
+            : null;
+        int? subdivision = payload.ValueKind == JsonValueKind.Object &&
+                           ((payload.TryGetProperty("subdiv", out var subEl) && subEl.TryGetInt32(out int sv)) ||
+                            (payload.TryGetProperty("subdivision", out subEl) && subEl.TryGetInt32(out sv)))
+            ? sv
+            : null;
+        float? volume = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("volume", out var vEl) && vEl.TryGetSingle(out float vv)
+            ? vv
+            : null;
+        _kernel.Processor.SetMetronome(enabled, volume, beatsPerBar, subdivision);
+        return _kernel.Processor.GetMetronomeSnapshot();
+    }
+
+    private PluginSetlistResDto HandleSaveSetlist(JsonElement payload)
+    {
+        var next = new List<string>();
+        if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("presetIds", out var arrEl) && arrEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in arrEl.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String)
+                {
+                    string s = (item.GetString() ?? "").Trim();
+                    if (s.Length > 0 && !next.Contains(s, StringComparer.OrdinalIgnoreCase))
+                        next.Add(s);
+                }
+            }
+        }
+        _settings.SetlistPresetIds = next;
+        _settings.Save();
+        return new PluginSetlistResDto
+        {
+            Ok = true,
+            SetlistPresetIds = next,
         };
     }
 

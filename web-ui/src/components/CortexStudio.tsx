@@ -11,17 +11,20 @@ import {
   FolderOpen,
   GitBranch,
   Globe,
+  Maximize2,
   Mic,
   Minus,
   Package,
   Plus,
   Power,
   Radio,
+  Redo2,
   RotateCcw,
   Save,
   Search,
   SlidersHorizontal,
   Trash2,
+  Undo2,
   Upload,
   X,
 } from "lucide-react"
@@ -74,12 +77,14 @@ import {
 import { studioBridge } from "@/lib/bridge"
 import { useI18n } from "@/lib/i18n"
 import type {
+  AutoInputCalStateDto,
   BackingTrackStateDto,
   CabMicConfigDto,
   DeviceCategoryId,
   GuitarAnalysisLiveStateDto,
   GuitarProfileDto,
   LooperSnapshotDto,
+  MetronomeStateDto,
   MidiSnapshotDto,
   ModelProfileSummary,
   RecorderReampSnapshotDto,
@@ -165,6 +170,29 @@ interface CortexStudioProps {
     valueDb: number,
     opts?: { commit?: boolean; discrete?: boolean }
   ) => void
+  outputLimiterMode?: number
+  onCycleOutputLimiterMode?: () => void
+  autoCal?: AutoInputCalStateDto | null
+  onStartAutoInputCal?: () => void
+  onCancelAutoInputCal?: () => void
+  metronome: MetronomeStateDto
+  onSetMetronome: (patch: {
+    enabled?: boolean
+    volume?: number
+    beatsPerBar?: number
+    subdiv?: number
+  }) => void
+  canUndo?: boolean
+  canRedo?: boolean
+  onUndo?: () => void
+  onRedo?: () => void
+  abCompareActive?: boolean
+  abCompareSlot?: "A" | "B"
+  onToggleAbCompare?: () => void
+  onOpenStageHud?: () => void
+  hasCopiedSlot?: boolean
+  onCopySlot?: (idx: number) => void
+  onPasteSlot?: (idx: number) => void
 }
 
 export const CortexStudio: React.FC<CortexStudioProps> = ({
@@ -212,6 +240,24 @@ export const CortexStudio: React.FC<CortexStudioProps> = ({
   onToggleIoGainLock,
   onIoGainBegin,
   onIoGainChange,
+  outputLimiterMode = 0,
+  onCycleOutputLimiterMode,
+  autoCal = null,
+  onStartAutoInputCal,
+  onCancelAutoInputCal,
+  metronome,
+  onSetMetronome,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
+  abCompareActive = false,
+  abCompareSlot = "A",
+  onToggleAbCompare,
+  onOpenStageHud,
+  hasCopiedSlot = false,
+  onCopySlot,
+  onPasteSlot,
 }) => {
   const { tx } = useI18n()
 
@@ -697,6 +743,11 @@ export const CortexStudio: React.FC<CortexStudioProps> = ({
     loop?: boolean
     volume?: number
     seekSec?: number
+    loopASec?: number
+    loopBSec?: number
+    abEnabled?: boolean
+    speed?: number
+    pitchSemitones?: number
   }) => {
     if (!studioBridge.isWebView2) return
     try {
@@ -1290,8 +1341,58 @@ export const CortexStudio: React.FC<CortexStudioProps> = ({
             </Popover>
           </div>
 
-          {/* Right: Scene A..H Segmented Pill + Chain Settings Popover */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Right: Undo/Redo + A/B + Stage HUD + Scene A..H Segmented Pill + Chain Settings Popover */}
+          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+            <div className="rounded-full bg-card/85 backdrop-blur-sm border border-border p-1 flex items-center gap-0.5 shadow-[0_6px_18px_rgba(11,14,16,0.06)]">
+              <Hint content={tx("실행 취소 (Ctrl+Z)", "Undo (Ctrl+Z)")}>
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={() => onUndo?.()}
+                  className="h-6 w-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/70 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                >
+                  <Undo2 className="size-3.5" />
+                </button>
+              </Hint>
+              <Hint content={tx("다시 실행 (Ctrl+Y)", "Redo (Ctrl+Y)")}>
+                <button
+                  type="button"
+                  disabled={!canRedo}
+                  onClick={() => onRedo?.()}
+                  className="h-6 w-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary/70 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
+                >
+                  <Redo2 className="size-3.5" />
+                </button>
+              </Hint>
+              {onToggleAbCompare && (
+                <Hint content={tx("A/B 톤 즉시 비교 전환", "Toggle A/B Tone Comparison")}>
+                  <button
+                    type="button"
+                    onClick={onToggleAbCompare}
+                    className={`h-6 px-2 rounded-full font-mono text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                      abCompareActive
+                        ? "bg-primary text-white shadow-[0_2px_10px_rgba(255,107,36,0.35)]"
+                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
+                    }`}
+                  >
+                    {abCompareActive ? `A/B:${abCompareSlot}` : "A/B"}
+                  </button>
+                </Hint>
+              )}
+              {onOpenStageHud && (
+                <Hint content={tx("무대용 고대비 풀스크린 Stage HUD", "Fullscreen Stage Performance HUD")} kbd="Shift+S">
+                  <button
+                    type="button"
+                    onClick={onOpenStageHud}
+                    className="h-6 px-2 rounded-full font-mono text-[10.5px] font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/70 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Maximize2 className="size-3" />
+                    <span>STAGE</span>
+                  </button>
+                </Hint>
+              )}
+            </div>
+
             <div className="rounded-full bg-card/85 backdrop-blur-sm border border-border p-1 flex items-center gap-0.5 shadow-[0_6px_18px_rgba(11,14,16,0.06)]">
               {SCENE_LABELS.map((label, idx) => {
                 const active = chain.activeScene === idx
@@ -1700,6 +1801,14 @@ export const CortexStudio: React.FC<CortexStudioProps> = ({
           onToggleIoGainLock={onToggleIoGainLock}
           onIoGainBegin={onIoGainBegin}
           onIoGainChange={onIoGainChange}
+          outputLimiterMode={outputLimiterMode}
+          onCycleOutputLimiterMode={onCycleOutputLimiterMode}
+          autoCal={autoCal}
+          onStartAutoInputCal={onStartAutoInputCal}
+          onCancelAutoInputCal={onCancelAutoInputCal}
+          hasCopiedSlot={hasCopiedSlot}
+          onCopySlot={onCopySlot}
+          onPasteSlot={onPasteSlot}
         />
       </div>
 
@@ -2118,12 +2227,13 @@ export const CortexStudio: React.FC<CortexStudioProps> = ({
         <div className="fixed inset-x-0 bottom-[80px] z-30 flex justify-center pointer-events-none px-4">
           <div
             data-tour="looper-pod-frame"
-            className="pointer-events-auto relative w-[420px] max-w-full h-[256px] shadow-[0_24px_64px_rgba(11,14,16,0.32)] rounded-[16px] nr-float-up"
+            className="pointer-events-auto relative w-[440px] max-w-full h-[284px] shadow-[0_24px_64px_rgba(11,14,16,0.32)] rounded-[16px] nr-float-up"
           >
             <LooperRecorderDeck
               looper={looper}
               recorder={recorder}
               backing={backing}
+              metronome={metronome}
               tempoBpm={chain.tempoBpm ?? 120}
               isAudioRunning={isAudioRunning}
               midiState={midiState}
@@ -2132,6 +2242,7 @@ export const CortexStudio: React.FC<CortexStudioProps> = ({
               onLoadBacking={handleLoadBacking}
               onControlBacking={controlBacking}
               onUnloadBacking={unloadBacking}
+              onSetMetronome={onSetMetronome}
               onStartMidiLearn={onStartMidiLearn}
               onClearMidiBinding={onClearMidiBinding}
             />

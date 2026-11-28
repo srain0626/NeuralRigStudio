@@ -32,6 +32,7 @@ import { useI18n } from "@/lib/i18n"
 import type {
   BackingTrackStateDto,
   LooperSnapshotDto,
+  MetronomeStateDto,
   MidiSnapshotDto,
   RecorderReampSnapshotDto,
 } from "@/types/rig"
@@ -40,14 +41,31 @@ interface LooperRecorderDeckProps {
   looper: LooperSnapshotDto
   recorder: RecorderReampSnapshotDto
   backing: BackingTrackStateDto
+  metronome: MetronomeStateDto
   tempoBpm: number
   isAudioRunning: boolean
   midiState?: MidiSnapshotDto
   onLooperCmd: (cmd: string, value?: boolean | number) => void
   onRecorderCmd: (cmd: string, payload?: { value?: boolean | number; path?: string }) => void
   onLoadBacking: () => void
-  onControlBacking: (patch: { playing?: boolean; loop?: boolean; volume?: number; seekSec?: number }) => void
+  onControlBacking: (patch: {
+    playing?: boolean
+    loop?: boolean
+    volume?: number
+    seekSec?: number
+    loopASec?: number
+    loopBSec?: number
+    abEnabled?: boolean
+    speed?: number
+    pitchSemitones?: number
+  }) => void
   onUnloadBacking: () => void
+  onSetMetronome: (patch: {
+    enabled?: boolean
+    volume?: number
+    beatsPerBar?: number
+    subdiv?: number
+  }) => void
   onStartMidiLearn?: (req: { targetKind: string }) => void
   onClearMidiBinding?: (req: { targetKind: string }) => void
 }
@@ -63,6 +81,7 @@ export const LooperRecorderDeck: React.FC<LooperRecorderDeckProps> = ({
   looper,
   recorder,
   backing,
+  metronome,
   tempoBpm,
   isAudioRunning,
   midiState,
@@ -71,6 +90,7 @@ export const LooperRecorderDeck: React.FC<LooperRecorderDeckProps> = ({
   onLoadBacking,
   onControlBacking,
   onUnloadBacking,
+  onSetMetronome,
   onStartMidiLearn,
   onClearMidiBinding,
 }) => {
@@ -129,6 +149,12 @@ export const LooperRecorderDeck: React.FC<LooperRecorderDeckProps> = ({
               className="h-5 px-2 text-[10px] data-[state=active]:bg-oled-foreground data-[state=active]:text-oled"
             >
               MR DECK
+            </TabsTrigger>
+            <TabsTrigger
+              value="click"
+              className="h-5 px-2 text-[10px] data-[state=active]:bg-oled-foreground data-[state=active]:text-oled"
+            >
+              CLICK
             </TabsTrigger>
           </TabsList>
 
@@ -496,8 +522,8 @@ export const LooperRecorderDeck: React.FC<LooperRecorderDeckProps> = ({
           </div>
 
           {backing.loaded ? (
-            <div className="space-y-3 rounded-[8px] border border-oled-border bg-white/[0.04] p-2.5">
-              <div className="flex items-center gap-2">
+            <div className="space-y-2 rounded-[8px] border border-oled-border bg-white/[0.04] p-2">
+              <div className="flex items-center gap-1.5">
                 <Button
                   size="icon-xs"
                   variant={backing.playing ? "signal" : "oled"}
@@ -523,24 +549,98 @@ export const LooperRecorderDeck: React.FC<LooperRecorderDeckProps> = ({
                   />
                 </div>
                 <span className="font-mono text-[10px] tabular-nums text-oled-muted">
-                  {formatSec(backing.positionSec)} / {formatSec(backing.durationSec)}
+                  {formatSec(backing.positionSec)}/{formatSec(backing.durationSec)}
                 </span>
               </div>
 
-              <div className="h-px bg-oled-border" />
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => onControlBacking({ loopASec: backing.positionSec })}
+                    className="h-5 px-1.5 rounded border border-oled-border bg-white/[0.05] hover:bg-white/10 font-mono text-[9px] text-oled-foreground cursor-pointer"
+                  >
+                    A {formatSec(backing.loopASec ?? 0)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onControlBacking({
+                        loopBSec:
+                          backing.positionSec > (backing.loopASec ?? 0) + 0.5
+                            ? backing.positionSec
+                            : backing.durationSec,
+                      })
+                    }
+                    className="h-5 px-1.5 rounded border border-oled-border bg-white/[0.05] hover:bg-white/10 font-mono text-[9px] text-oled-foreground cursor-pointer"
+                  >
+                    B {formatSec((backing.loopBSec ?? 0) > 0 ? backing.loopBSec! : backing.durationSec)}
+                  </button>
+                  <Toggle
+                    size="xs"
+                    variant="oled"
+                    pressed={Boolean(backing.abEnabled)}
+                    onPressedChange={(v) => onControlBacking({ abEnabled: v })}
+                    className="h-5 px-1.5 text-[9px] font-mono"
+                  >
+                    A-B
+                  </Toggle>
+                </div>
 
-              <div className="flex items-center gap-2">
-                <Volume2 className="size-3.5 text-oled-muted shrink-0" />
-                <Slider
-                  value={[Math.round(backing.volume * 100)]}
-                  min={0}
-                  max={100}
-                  step={1}
-                  onValueChange={([v]) => onControlBacking({ volume: v / 100 })}
-                />
-                <span className="font-mono text-[10px] tabular-nums w-9 text-right text-oled-foreground">
-                  {Math.round(backing.volume * 100)}%
-                </span>
+                <div className="flex items-center gap-1.5 w-24">
+                  <Volume2 className="size-3 text-oled-muted shrink-0" />
+                  <Slider
+                    value={[Math.round(backing.volume * 100)]}
+                    min={0}
+                    max={100}
+                    step={1}
+                    onValueChange={([v]) => onControlBacking({ volume: v / 100 })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1 border-t border-oled-border/70">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[9px] text-oled-muted shrink-0">SPD</span>
+                  <div className="flex-1">
+                    <Slider
+                      value={[Math.round((backing.speed ?? 1) * 100)]}
+                      min={50}
+                      max={150}
+                      step={5}
+                      onValueChange={([v]) => onControlBacking({ speed: v / 100 })}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onDoubleClick={() => onControlBacking({ speed: 1 })}
+                    className="font-mono text-[9.5px] tabular-nums w-9 text-right text-oled-foreground cursor-pointer"
+                  >
+                    {(backing.speed ?? 1).toFixed(2)}x
+                  </button>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[9px] text-oled-muted shrink-0">KEY</span>
+                  <div className="flex-1">
+                    <Slider
+                      value={[backing.pitchSemitones ?? 0]}
+                      min={-6}
+                      max={6}
+                      step={1}
+                      showCenterTick
+                      onValueChange={([v]) => onControlBacking({ pitchSemitones: v })}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onDoubleClick={() => onControlBacking({ pitchSemitones: 0 })}
+                    className="font-mono text-[9.5px] tabular-nums w-7 text-right text-oled-foreground cursor-pointer"
+                  >
+                    {(backing.pitchSemitones ?? 0) > 0
+                      ? `+${backing.pitchSemitones}`
+                      : backing.pitchSemitones ?? 0}
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
@@ -550,6 +650,91 @@ export const LooperRecorderDeck: React.FC<LooperRecorderDeckProps> = ({
               </span>
             </div>
           )}
+        </TabsContent>
+
+        {/* Tab 3: Built-in Practice Metronome */}
+        <TabsContent value="click" className="flex-1 min-h-0 p-3 flex flex-col justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-[8px] border border-oled-border bg-white/[0.04] px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <Button
+                size="xs"
+                variant={metronome.enabled ? "signal" : "oled"}
+                onClick={() => onSetMetronome({ enabled: !metronome.enabled })}
+              >
+                {metronome.enabled ? tx("CLICK 끄기", "CLICK ON") : tx("CLICK 켜기", "CLICK OFF")}
+              </Button>
+              <span className="font-mono text-xs font-semibold tabular-nums text-oled-foreground">
+                {Math.round(tempoBpm)} BPM
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {Array.from({ length: metronome.beatsPerBar || 4 }, (_, i) => {
+                const isActiveBeat = metronome.enabled && (metronome.currentBeat ?? 0) === i
+                return (
+                  <span
+                    key={i}
+                    className={`size-2.5 rounded-full transition-all duration-75 ${
+                      isActiveBeat
+                        ? i === 0
+                          ? "bg-primary scale-125 shadow-[0_0_8px_#ff6b24]"
+                          : "bg-emerald-400 scale-115 shadow-[0_0_8px_#34d399]"
+                        : "bg-white/18"
+                    }`}
+                  />
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-[8px] border border-oled-border bg-white/[0.04] p-2.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] text-oled-muted">TIME SIG</span>
+              <div className="flex items-center gap-1">
+                {[3, 4, 5, 6].map((beats) => (
+                  <button
+                    key={beats}
+                    type="button"
+                    onClick={() => onSetMetronome({ beatsPerBar: beats })}
+                    className={`h-6 px-2 rounded border font-mono text-[10px] cursor-pointer transition-colors ${
+                      (metronome.beatsPerBar || 4) === beats
+                        ? "border-primary bg-primary/25 text-primary font-bold"
+                        : "border-oled-border bg-white/[0.04] text-oled-muted hover:text-oled-foreground"
+                    }`}
+                  >
+                    {beats === 6 ? "6/8" : `${beats}/4`}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSetMetronome({ subdiv: (metronome.subdiv || 1) === 2 ? 1 : 2 })
+                  }
+                  className={`h-6 px-2 rounded border font-mono text-[10px] cursor-pointer transition-colors ${
+                    (metronome.subdiv || 1) === 2
+                      ? "border-emerald-400/70 bg-emerald-400/20 text-emerald-300"
+                      : "border-oled-border bg-white/[0.04] text-oled-muted hover:text-oled-foreground"
+                  }`}
+                >
+                  {(metronome.subdiv || 1) === 2 ? "1/8" : "1/4"}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Volume2 className="size-3.5 text-oled-muted shrink-0" />
+              <Slider
+                value={[Math.round((metronome.volume ?? 0.65) * 100)]}
+                min={0}
+                max={120}
+                step={5}
+                onValueChange={([v]) => onSetMetronome({ volume: v / 100 })}
+              />
+              <span className="font-mono text-[10px] tabular-nums w-9 text-right text-oled-foreground">
+                {Math.round((metronome.volume ?? 0.65) * 100)}%
+              </span>
+            </div>
+          </div>
         </TabsContent>
       </Tabs>
     </div>

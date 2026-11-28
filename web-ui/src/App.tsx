@@ -32,6 +32,7 @@ import { GuitarAnalyzerDialog } from "@/components/GuitarAnalyzerDialog"
 import { OnboardingTutorialModal } from "@/components/OnboardingTutorialModal"
 import { OtaUpdateModal } from "@/components/OtaUpdateModal"
 import { SponsorPromptModal } from "@/components/SponsorPromptModal"
+import { StageHudModal } from "@/components/StageHudModal"
 import { ToneHubModal } from "@/components/ToneHubModal"
 import { TunerDialog } from "@/components/TunerDialog"
 import { Button } from "@/components/ui/button"
@@ -53,6 +54,7 @@ import { useI18n } from "@/lib/i18n"
 import { useStudioTheme } from "@/lib/theme"
 import type {
   AsioCapabilitiesDto,
+  AutoInputCalStateDto,
   BackingTrackStateDto,
   CloudStateDto,
   CustomDeviceSpecDto,
@@ -61,6 +63,7 @@ import type {
   GuitarAnalysisLiveStateDto,
   GuitarProfileDto,
   LooperSnapshotDto,
+  MetronomeStateDto,
   MidiSnapshotDto,
   ModelProfileSummary,
   OtaCheckResultDto,
@@ -106,7 +109,30 @@ export default function App() {
   const [otaOpen, setOtaOpen] = useState(false)
   const [otaInfo, setOtaInfo] = useState<OtaCheckResultDto | null>(null)
   const [adminOpen, setAdminOpen] = useState(false)
-  const [appVersion, setAppVersion] = useState("3.2.0")
+  const [stageHudOpen, setStageHudOpen] = useState(false)
+  const [appVersion, setAppVersion] = useState("3.3.0")
+  const [outputLimiterMode, setOutputLimiterMode] = useState(0)
+  const [setlistPresetIds, setSetlistPresetIds] = useState<string[]>([])
+  const [metronome, setMetronome] = useState<MetronomeStateDto>({
+    enabled: false,
+    volume: 0.65,
+    beatsPerBar: 4,
+    subdiv: 1,
+    currentBeat: 0,
+  })
+  const [autoCal, setAutoCal] = useState<AutoInputCalStateDto | null>(null)
+  const [stageMeters, setStageMeters] = useState({
+    meterL: 0,
+    meterR: 0,
+    clip: false,
+    inMeterL: 0,
+    inMeterR: 0,
+    inClip: false,
+  })
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
+  const [abCompareActive, setAbCompareActive] = useState(false)
+  const [abCompareSlot, setAbCompareSlot] = useState<"A" | "B">("A")
   const [hasCompletedTutorial, setHasCompletedTutorial] = useState(false)
   const [cloudState, setCloudState] = useState<CloudStateDto>({
     mode: "unselected",
@@ -254,13 +280,88 @@ export default function App() {
     else if (level === "error") toast.error(text)
   }
 
+  const cloneChainSnapshot = (c: SignalChainConfigDto): SignalChainConfigDto => ({
+    ...c,
+    slots: c.slots.map((s) => ({
+      ...s,
+      params: [...s.params],
+      cabMic: s.cabMic ? { ...s.cabMic } : undefined,
+    })),
+    scenes: c.scenes?.map((sc) => ({
+      parallelMix: sc.parallelMix,
+      slots: sc.slots.map((sl) => ({
+        enabled: sl.enabled,
+        syncDivision: sl.syncDivision,
+        params: [...sl.params],
+      })),
+    })),
+  })
+
+  const chainRef = useRef(chain)
+  chainRef.current = chain
+  const undoStackRef = useRef<SignalChainConfigDto[]>([])
+  const redoStackRef = useRef<SignalChainConfigDto[]>([])
+  const dragHistoryBaseRef = useRef<SignalChainConfigDto | null>(null)
+  const dragHistoryTimerRef = useRef<number | null>(null)
+  const autoCalDoneRef = useRef(false)
+  const abStoreRef = useRef<{ A: SignalChainConfigDto | null; B: SignalChainConfigDto | null }>({
+    A: null,
+    B: null,
+  })
+  const [copiedSlot, setCopiedSlot] = useState<{
+    modelId: string
+    namModelId?: string | null
+    enabled: boolean
+    syncDivision?: number
+    params: number[]
+    cabMic?: SignalChainConfigDto["slots"][number]["cabMic"]
+  } | null>(null)
+
+  const syncHistoryFlags = () => {
+    setCanUndo(undoStackRef.current.length > 0)
+    setCanRedo(redoStackRef.current.length > 0)
+  }
+
+  const recordUndoSnapshot = (prev: SignalChainConfigDto) => {
+    undoStackRef.current = [...undoStackRef.current.slice(-49), cloneChainSnapshot(prev)]
+    redoStackRef.current = []
+    syncHistoryFlags()
+  }
+
   const pushChainToEngine = (
     next: SignalChainConfigDto,
     immediate = false,
     preserveScenes = false,
-    skipEngineSync = false
+    skipEngineSync = false,
+    skipHistory = false
   ) => {
+    const prevChain = chainRef.current
     const finalized = preserveScenes ? ensurePresetScenes(next) : commitActiveScene(next)
+    if (!skipHistory) {
+      if (immediate) {
+        if (dragHistoryTimerRef.current !== null) {
+          window.clearTimeout(dragHistoryTimerRef.current)
+          dragHistoryTimerRef.current = null
+        }
+        dragHistoryBaseRef.current = null
+        recordUndoSnapshot(prevChain)
+      } else {
+        if (!dragHistoryBaseRef.current) {
+          dragHistoryBaseRef.current = cloneChainSnapshot(prevChain)
+        }
+        if (dragHistoryTimerRef.current !== null) {
+          window.clearTimeout(dragHistoryTimerRef.current)
+        }
+        dragHistoryTimerRef.current = window.setTimeout(() => {
+          dragHistoryTimerRef.current = null
+          if (dragHistoryBaseRef.current) {
+            recordUndoSnapshot(dragHistoryBaseRef.current)
+            dragHistoryBaseRef.current = null
+          }
+        }, 420)
+      }
+    }
+    chainRef.current = finalized
     setChain(finalized)
     if (!studioBridge.isWebView2 || skipEngineSync) return
     if (syncTimerRef.current !== null) {
@@ -274,6 +375,158 @@ export default function App() {
     }
     if (immediate) send()
     else syncTimerRef.current = window.setTimeout(send, 16)
+  }
+
+  const handleUndo = () => {
+    const prev = undoStackRef.current[undoStackRef.current.length - 1]
+    if (!prev) return
+    undoStackRef.current = undoStackRef.current.slice(0, -1)
+    redoStackRef.current = [...redoStackRef.current.slice(-49), cloneChainSnapshot(chainRef.current)]
+    syncHistoryFlags()
+    pushChainToEngine(cloneChainSnapshot(prev), true, true, false, true)
+  }
+
+  const handleRedo = () => {
+    const next = redoStackRef.current[redoStackRef.current.length - 1]
+    if (!next) return
+    redoStackRef.current = redoStackRef.current.slice(0, -1)
+    undoStackRef.current = [...undoStackRef.current.slice(-49), cloneChainSnapshot(chainRef.current)]
+    syncHistoryFlags()
+    pushChainToEngine(cloneChainSnapshot(next), true, true, false, true)
+  }
+
+  const handleToggleAbCompare = () => {
+    if (!abCompareActive) {
+      const snap = cloneChainSnapshot(chainRef.current)
+      abStoreRef.current = { A: snap, B: cloneChainSnapshot(snap) }
+      setAbCompareActive(true)
+      setAbCompareSlot("B")
+      toast.info(tx("A/B 비교 활성: 현재 B 톤을 수정해 A와 비교하세요.", "A/B Compare active: tweaking B against A."))
+      return
+    }
+    const currentSlot = abCompareSlot
+    const nextSlot = currentSlot === "A" ? "B" : "A"
+    abStoreRef.current[currentSlot] = cloneChainSnapshot(chainRef.current)
+    const target = abStoreRef.current[nextSlot]
+    setAbCompareSlot(nextSlot)
+    if (target) {
+      pushChainToEngine(cloneChainSnapshot(target), true, true, false, true)
+    }
+  }
+
+  const handleCopySlot = (slotIdx: number) => {
+    const s = chainRef.current.slots[slotIdx]
+    if (!s?.modelId) return
+    setCopiedSlot({
+      modelId: s.modelId,
+      namModelId: s.namModelId ?? null,
+      enabled: s.enabled,
+      syncDivision: s.syncDivision ?? 0,
+      params: [...s.params],
+      cabMic: s.cabMic ? { ...s.cabMic } : undefined,
+    })
+    toast.success(tx(`슬롯 #${slotIdx + 1} 복사됨`, `Copied slot #${slotIdx + 1}`))
+  }
+
+  const handlePasteSlot = (slotIdx: number) => {
+    if (!copiedSlot) return
+    const nextSlots = chainRef.current.slots.map((s, i) =>
+      i === slotIdx
+        ? {
+            index: i,
+            modelId: copiedSlot.modelId,
+            namModelId: copiedSlot.namModelId ?? undefined,
+            enabled: copiedSlot.enabled,
+            syncDivision: copiedSlot.syncDivision ?? 0,
+            params: [...copiedSlot.params],
+            cabMic: copiedSlot.cabMic ? { ...copiedSlot.cabMic } : undefined,
+          }
+        : { ...s, params: [...s.params] }
+    )
+    setSelectedSlot(slotIdx)
+    pushChainToEngine(
+      syncScenesOnAssignSlot({ ...chainRef.current, slots: nextSlots }, slotIdx, copiedSlot.modelId, copiedSlot.params),
+      true,
+      true
+    )
+    toast.success(tx(`슬롯 #${slotIdx + 1}에 붙여넣기 완료`, `Pasted to slot #${slotIdx + 1}`))
+  }
+
+  const handleCycleLimiterMode = () => {
+    const next = (outputLimiterMode + 1) % 3
+    setOutputLimiterMode(next)
+    if (studioBridge.isWebView2) {
+      void studioBridge.invoke("setIoGain", { outputLimiterMode: next, commit: true }).catch(() => {})
+    }
+    const msg =
+      next === 1
+        ? tx("출력 리미터: Brickwall (-0.3 dBFS)", "Output Limiter: Brickwall (-0.3 dBFS)")
+        : next === 2
+          ? tx("출력 리미터: Auto-Level (-14 LUFS)", "Output Limiter: Auto-Level (-14 LUFS)")
+          : tx("출력 리미터: Soft Knee (아날로그 보호)", "Output Limiter: Soft Knee")
+    toast.info(msg)
+  }
+
+  const handleStartAutoInputCal = async () => {
+    autoCalDoneRef.current = false
+    if (!studioBridge.isWebView2) {
+      toast.info(tx("웹 프리뷰에서는 오디오 엔진 연결 시 동작합니다.", "Connect audio engine to run Auto Input Calibration."))
+      return
+    }
+    try {
+      const snap = await studioBridge.invoke<AutoInputCalStateDto>("startAutoInputCal", {
+        durationSec: 2.5,
+      })
+      if (snap) setAutoCal(snap)
+      toast.info(tx("2.5초 동안 가장 세게 스트럼해 주세요…", "Strum hard for 2.5 seconds…"))
+    } catch (e) {
+      addLog(tx(`자동 입력 보정 실패: ${String(e)}`, `Auto cal failed: ${String(e)}`), "error")
+    }
+  }
+
+  const handleCancelAutoInputCal = async () => {
+    if (!studioBridge.isWebView2) return
+    try {
+      const snap = await studioBridge.invoke<AutoInputCalStateDto>("cancelAutoInputCal")
+      if (snap) setAutoCal(snap)
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleSetMetronome = async (patch: {
+    enabled?: boolean
+    volume?: number
+    beatsPerBar?: number
+    subdiv?: number
+  }) => {
+    setMetronome((prev) => ({
+      ...prev,
+      ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
+      ...(patch.volume !== undefined ? { volume: patch.volume } : {}),
+      ...(patch.beatsPerBar !== undefined ? { beatsPerBar: patch.beatsPerBar } : {}),
+      ...(patch.subdiv !== undefined ? { subdiv: patch.subdiv } : {}),
+    }))
+    if (!studioBridge.isWebView2) return
+    try {
+      const snap = await studioBridge.invoke<MetronomeStateDto>("setMetronome", patch)
+      if (snap) setMetronome(snap)
+    } catch {
+      // ignore
+    }
+  }
+
+  const handleSaveSetlist = async (presetIds: string[]) => {
+    setSetlistPresetIds(presetIds)
+    if (!studioBridge.isWebView2) return
+    try {
+      const res = await studioBridge.invoke<{ setlistPresetIds?: string[] }>("saveSetlist", {
+        presetIds,
+      })
+      if (res?.setlistPresetIds) setSetlistPresetIds(res.setlistPresetIds)
+    } catch (e) {
+      addLog(tx(`셋리스트 저장 실패: ${String(e)}`, `Save setlist failed: ${String(e)}`), "error")
+    }
   }
 
   const handleParamGesture = (req: {
@@ -386,6 +639,9 @@ export default function App() {
         })),
       })),
     })
+    setAbCompareActive(false)
+    setAbCompareSlot("A")
+    abStoreRef.current = { A: null, B: null }
     pushChainToEngine(clone, true, true)
     const firstAmp = clone.slots.findIndex(
       (s) =>
@@ -504,11 +760,53 @@ export default function App() {
     let lastHdrSync = 0
     let lastGuitarSync = 0
     let lastTunerSync = 0
+    let lastStageMeterSync = 0
     const unsubTel = studioBridge.on<TelemetryFrame>("telemetry", (f) => {
       const now = performance.now()
       if (f.guitarAnalysis !== undefined && now - lastGuitarSync > 35) {
         lastGuitarSync = now
         setGuitarAnalysis(f.guitarAnalysis ?? null)
+      }
+      if (f.metronome) {
+        setMetronome(f.metronome)
+      }
+      if (f.autoCal) {
+        setAutoCal(f.autoCal)
+        if (f.autoCal.done && !autoCalDoneRef.current) {
+          autoCalDoneRef.current = true
+          if (f.autoCal.tooQuiet) {
+            toast.warning(
+              tx(
+                `입력 신호가 너무 약합니다 (Peak ${f.autoCal.peakDb.toFixed(1)} dBFS). 케이블/기타 볼륨을 확인하고 다시 시도하세요.`,
+                `Signal too quiet (Peak ${f.autoCal.peakDb.toFixed(1)} dBFS). Check guitar volume and retry.`
+              )
+            )
+          } else {
+            handleIoGainChange("inputGain", f.autoCal.suggestedDb, {
+              commit: true,
+              discrete: true,
+            })
+            toast.success(
+              tx(
+                `자동 입력 보정 완료: Peak ${f.autoCal.peakDb.toFixed(1)} dBFS -> Input Trim ${f.autoCal.suggestedDb >= 0 ? "+" : ""}${f.autoCal.suggestedDb.toFixed(1)} dB`,
+                `Auto calibrated: Peak ${f.autoCal.peakDb.toFixed(1)} dBFS -> Input Trim ${f.autoCal.suggestedDb >= 0 ? "+" : ""}${f.autoCal.suggestedDb.toFixed(1)} dB`
+              )
+            )
+          }
+        } else if (!f.autoCal.done) {
+          autoCalDoneRef.current = false
+        }
+      }
+      if (now - lastStageMeterSync > 55) {
+        lastStageMeterSync = now
+        setStageMeters({
+          meterL: f.meterL || 0,
+          meterR: f.meterR || 0,
+          clip: Boolean(f.clip),
+          inMeterL: f.inMeterL || 0,
+          inMeterR: f.inMeterR || 0,
+          inClip: Boolean(f.inClip),
+        })
       }
       if (now - lastTunerSync > 40) {
         lastTunerSync = now
@@ -661,7 +959,23 @@ export default function App() {
               })
               .catch(() => {})
           }
-          if (snap.signalChain) setChain(ensurePresetScenes(snap.signalChain))
+          if (snap.signalChain) {
+            const hydrated = ensurePresetScenes(snap.signalChain)
+            chainRef.current = hydrated
+            setChain(hydrated)
+          }
+          if (snap.outputLimiterMode !== undefined) {
+            setOutputLimiterMode(Math.max(0, Math.min(2, snap.outputLimiterMode)))
+          } else if (s.outputLimiterMode !== undefined) {
+            setOutputLimiterMode(Math.max(0, Math.min(2, s.outputLimiterMode)))
+          }
+          if (snap.setlistPresetIds) {
+            setSetlistPresetIds(snap.setlistPresetIds)
+          } else if (s.setlistPresetIds) {
+            setSetlistPresetIds(s.setlistPresetIds)
+          }
+          if (snap.metronome) setMetronome(snap.metronome)
+          if (snap.autoCal) setAutoCal(snap.autoCal)
           if (snap.savedPresets) setSavedPresets(snap.savedPresets)
           setGuitarProfiles(snap.guitarProfiles || [])
           setActiveGuitarProfileId(snap.activeGuitarProfileId || "")
@@ -769,7 +1083,7 @@ export default function App() {
     }
   }
 
-  // Global Command Palette Shortcuts: '/' or 'Ctrl+K' / 'Cmd+K'
+  // Global Studio Shortcuts: '/', 'Ctrl+K', 'Ctrl+Z', 'Ctrl+Y', 'Ctrl+C', 'Ctrl+V', 'Shift+S', 'Escape'
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase()
@@ -777,9 +1091,46 @@ export default function App() {
         tag === "input" ||
         tag === "textarea" ||
         (e.target as HTMLElement | null)?.isContentEditable
+      if (e.key === "Escape" && stageHudOpen) {
+        e.preventDefault()
+        setStageHudOpen(false)
+        return
+      }
       if ((e.key === "k" || e.key === "K") && (e.ctrlKey || e.metaKey)) {
         e.preventDefault()
         setCommandOpen((o) => !o)
+        return
+      }
+      if (!isInput && (e.ctrlKey || e.metaKey) && !e.altKey) {
+        const lower = e.key.toLowerCase()
+        if (lower === "z") {
+          e.preventDefault()
+          if (e.shiftKey) handleRedo()
+          else handleUndo()
+          return
+        }
+        if (lower === "y") {
+          e.preventDefault()
+          handleRedo()
+          return
+        }
+        if (lower === "c" && activeView === "grid") {
+          const sel = window.getSelection()?.toString()
+          if (!sel) {
+            e.preventDefault()
+            handleCopySlot(selectedSlot)
+            return
+          }
+        }
+        if (lower === "v" && activeView === "grid" && copiedSlot) {
+          e.preventDefault()
+          handlePasteSlot(selectedSlot)
+          return
+        }
+      }
+      if (!isInput && e.shiftKey && e.key.toLowerCase() === "s" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault()
+        setStageHudOpen((v) => !v)
         return
       }
       if (!isInput && e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -789,7 +1140,7 @@ export default function App() {
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [])
+  }, [stageHudOpen, activeView, selectedSlot, copiedSlot])
 
   const probeAsioCaps = async (driver: string) => {
     if (!studioBridge.isWebView2 || !driver) return
@@ -1291,6 +1642,24 @@ export default function App() {
         onToggleIoGainLock={handleToggleIoGainLock}
         onIoGainBegin={handleIoGainBegin}
         onIoGainChange={handleIoGainChange}
+        outputLimiterMode={outputLimiterMode}
+        onCycleOutputLimiterMode={handleCycleLimiterMode}
+        autoCal={autoCal}
+        onStartAutoInputCal={() => void handleStartAutoInputCal()}
+        onCancelAutoInputCal={() => void handleCancelAutoInputCal()}
+        metronome={metronome}
+        onSetMetronome={(patch) => void handleSetMetronome(patch)}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        abCompareActive={abCompareActive}
+        abCompareSlot={abCompareSlot}
+        onToggleAbCompare={handleToggleAbCompare}
+        onOpenStageHud={() => setStageHudOpen(true)}
+        hasCopiedSlot={Boolean(copiedSlot)}
+        onCopySlot={handleCopySlot}
+        onPasteSlot={handlePasteSlot}
       />
 
       {/* ── BOTTOM LIQUID GLASS FLOATING DOCK (Audio · Record · Menu) ── */}
@@ -1513,6 +1882,11 @@ export default function App() {
             {/* Workspace & Advanced Feature List */}
             <div className="space-y-0.5 text-xs min-w-0">
               {[
+                {
+                  icon: Play,
+                  label: tx("스테이지 퍼포먼스 HUD (Shift+S)", "Stage Performance HUD (Shift+S)"),
+                  action: () => setStageHudOpen(true),
+                },
                 {
                   icon: Layers,
                   label: isVst3Host
@@ -1860,6 +2234,44 @@ export default function App() {
           onLog={addLog}
         />
       )}
+      {/* ── Fullscreen High-Contrast Stage Performance HUD & Setlist ── */}
+      <StageHudModal
+        open={stageHudOpen}
+        onOpenChange={setStageHudOpen}
+        chain={chain}
+        allPresets={allPresets}
+        setlistPresetIds={setlistPresetIds}
+        onSaveSetlist={(ids) => void handleSaveSetlist(ids)}
+        onLoadPreset={loadPreset}
+        onStepPreset={(delta) => {
+          if (allPresets.length === 0) return
+          const curIdx = Math.max(0, allPresets.findIndex((p) => p.presetId === chain.presetId))
+          const nextIdx = (curIdx + delta + allPresets.length) % allPresets.length
+          loadPreset(allPresets[nextIdx])
+        }}
+        onSelectScene={(sceneIdx) =>
+          pushChainToEngine(switchSceneOnChain(chain, sceneIdx), true, true)
+        }
+        onTapTempo={() => {
+          window.dispatchEvent(new KeyboardEvent("keydown", { key: "t" }))
+        }}
+        tuner={tuner}
+        tunerMute={tunerMute}
+        onToggleTunerMute={() => void handleTunerConfigChange({ mute: !tunerMute })}
+        meterL={stageMeters.meterL}
+        meterR={stageMeters.meterR}
+        clip={stageMeters.clip}
+        inMeterL={stageMeters.inMeterL}
+        inMeterR={stageMeters.inMeterR}
+        inClip={stageMeters.inClip}
+        metronome={metronome}
+        onSetMetronome={(patch) => void handleSetMetronome(patch)}
+        abCompareActive={abCompareActive}
+        abCompareSlot={abCompareSlot}
+        onToggleAbCompare={handleToggleAbCompare}
+        outputLimiterMode={outputLimiterMode}
+        onCycleLimiterMode={handleCycleLimiterMode}
+      />
     </div>
   )
 }

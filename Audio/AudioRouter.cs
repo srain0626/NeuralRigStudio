@@ -46,7 +46,12 @@ public sealed record BackingTrackState(
     double PositionSec,
     double DurationSec,
     string Name,
-    string Path);
+    string Path,
+    double LoopASec = 0,
+    double LoopBSec = 0,
+    bool AbEnabled = false,
+    float Speed = 1.0f,
+    int PitchSemitones = 0);
 
 internal sealed record BackingBuffer(float[] Left, float[] Right, int SampleRate, string Name, string Path)
 {
@@ -105,6 +110,15 @@ public sealed class AudioRouter : IAudioTelemetrySource
     private float _backingVolume = 0.7f;
     private int _backingPos;
     private int _backingSeekReq = -1;
+    private int _backingLoopA;
+    private int _backingLoopB;
+    private int _backingAbEnabled;
+    private float _backingSpeed = 1.0f;
+    private int _backingPitchSemis;
+    private double _backingPlayhead;
+    private double _grainPhase;
+    private double _grainStartA;
+    private double _grainStartB;
 
     // ── 비주얼라이저(포스트 톤) + 크로매틱 튜너 / 기타 분석(드라이 기타) 락프리 링 버퍼 ──
     private const int VisCap = 8192;
@@ -241,21 +255,74 @@ public sealed class AudioRouter : IAudioTelemetrySource
         Volatile.Write(ref _backingPlaying, 0);
         Volatile.Write(ref _backingPos, 0);
         Volatile.Write(ref _backingSeekReq, -1);
+        Volatile.Write(ref _backingLoopA, 0);
+        Volatile.Write(ref _backingLoopB, buf.Length);
+        Volatile.Write(ref _backingAbEnabled, 0);
+        Volatile.Write(ref _backingSpeed, 1.0f);
+        Volatile.Write(ref _backingPitchSemis, 0);
+        _backingPlayhead = 0.0;
+        _grainPhase = 0.0;
+        _grainStartA = 0.0;
+        _grainStartB = 0.0;
         Volatile.Write(ref _backing, buf);
         RaiseLog($"[MR] 백킹 트랙 로드됨: {buf.Name} ({buf.Length / (double)targetSr:F1}초 @ {targetSr}Hz)");
         return GetBackingState();
     }
 
-    public BackingTrackState SetBackingControl(bool? playing = null, bool? loop = null, float? volume = null, double? seekSec = null)
+    public BackingTrackState SetBackingControl(
+        bool? playing = null,
+        bool? loop = null,
+        float? volume = null,
+        double? seekSec = null,
+        double? loopASec = null,
+        double? loopBSec = null,
+        bool? abEnabled = null,
+        float? speed = null,
+        int? pitchSemitones = null)
     {
         if (loop.HasValue) Volatile.Write(ref _backingLoop, loop.Value ? 1 : 0);
         if (volume.HasValue) Volatile.Write(ref _backingVolume, Math.Clamp(volume.Value, 0f, 1.5f));
+        if (speed.HasValue) Volatile.Write(ref _backingSpeed, MathF.Round(Math.Clamp(speed.Value, 0.5f, 1.5f), 2));
+        if (pitchSemitones.HasValue) Volatile.Write(ref _backingPitchSemis, Math.Clamp(pitchSemitones.Value, -6, 6));
+
         var buf = Volatile.Read(ref _backing);
-        if (seekSec.HasValue && buf != null && buf.SampleRate > 0)
+        if (buf != null && buf.SampleRate > 0)
         {
-            int frame = Math.Clamp((int)(seekSec.Value * buf.SampleRate), 0, Math.Max(0, buf.Length - 1));
-            Volatile.Write(ref _backingSeekReq, frame);
+            if (loopASec.HasValue)
+            {
+                int fA = Math.Clamp((int)Math.Round(loopASec.Value * buf.SampleRate), 0, Math.Max(0, buf.Length - 1));
+                Volatile.Write(ref _backingLoopA, fA);
+            }
+            if (loopBSec.HasValue)
+            {
+                int minB = Math.Min(buf.Length, Volatile.Read(ref _backingLoopA) + buf.SampleRate / 2);
+                int fB = Math.Clamp((int)Math.Round(loopBSec.Value * buf.SampleRate), minB, buf.Length);
+                Volatile.Write(ref _backingLoopB, fB);
+            }
+            if (abEnabled.HasValue)
+            {
+                Volatile.Write(ref _backingAbEnabled, abEnabled.Value ? 1 : 0);
+                if (abEnabled.Value)
+                {
+                    int curA = Volatile.Read(ref _backingLoopA);
+                    int curB = Volatile.Read(ref _backingLoopB);
+                    if (curB <= curA + buf.SampleRate / 4)
+                    {
+                        Volatile.Write(ref _backingLoopB, buf.Length);
+                    }
+                }
+            }
+            if (seekSec.HasValue)
+            {
+                int frame = Math.Clamp((int)(seekSec.Value * buf.SampleRate), 0, Math.Max(0, buf.Length - 1));
+                Volatile.Write(ref _backingSeekReq, frame);
+            }
         }
+        else if (abEnabled.HasValue)
+        {
+            Volatile.Write(ref _backingAbEnabled, abEnabled.Value ? 1 : 0);
+        }
+
         if (playing.HasValue)
         {
             if (buf == null && playing.Value)
@@ -271,15 +338,27 @@ public sealed class AudioRouter : IAudioTelemetrySource
         Volatile.Write(ref _backing, null);
         Volatile.Write(ref _backingPos, 0);
         Volatile.Write(ref _backingSeekReq, -1);
+        Volatile.Write(ref _backingLoopA, 0);
+        Volatile.Write(ref _backingLoopB, 0);
+        Volatile.Write(ref _backingAbEnabled, 0);
+        Volatile.Write(ref _backingSpeed, 1.0f);
+        Volatile.Write(ref _backingPitchSemis, 0);
+        _backingPlayhead = 0.0;
     }
 
     public BackingTrackState GetBackingState()
     {
         var buf = Volatile.Read(ref _backing);
+        float speed = Volatile.Read(ref _backingSpeed);
+        int pitch = Volatile.Read(ref _backingPitchSemis);
+        bool abOn = Volatile.Read(ref _backingAbEnabled) == 1;
         if (buf == null || buf.Length == 0 || buf.SampleRate <= 0)
-            return new BackingTrackState(false, false, Volatile.Read(ref _backingLoop) == 1, Volatile.Read(ref _backingVolume), 0, 0, "", "");
+            return new BackingTrackState(false, false, Volatile.Read(ref _backingLoop) == 1, Volatile.Read(ref _backingVolume), 0, 0, "", "", 0, 0, abOn, speed, pitch);
 
         int pos = Math.Clamp(Volatile.Read(ref _backingPos), 0, buf.Length);
+        int fA = Math.Clamp(Volatile.Read(ref _backingLoopA), 0, buf.Length);
+        int rawB = Volatile.Read(ref _backingLoopB);
+        int fB = rawB > fA ? Math.Min(buf.Length, rawB) : buf.Length;
         return new BackingTrackState(
             true,
             Volatile.Read(ref _backingPlaying) == 1,
@@ -288,7 +367,12 @@ public sealed class AudioRouter : IAudioTelemetrySource
             Math.Round((double)pos / buf.SampleRate, 1),
             Math.Round((double)buf.Length / buf.SampleRate, 1),
             buf.Name,
-            buf.Path);
+            buf.Path,
+            Math.Round((double)fA / buf.SampleRate, 1),
+            Math.Round((double)fB / buf.SampleRate, 1),
+            abOn,
+            MathF.Round(speed, 2),
+            pitch);
     }
 
     private static BackingBuffer DecodeBackingBuffer(string path, int targetSr)
@@ -1145,8 +1229,9 @@ public sealed class AudioRouter : IAudioTelemetrySource
         }
         Volatile.Write(ref _visPos, vp);
 
-        // 4) 백킹 트랙(MR) 락프리 믹스
+        // 4) 백킹 트랙(MR) + 내장 메트로놈 락프리 믹스
         MixBackingTrack(sl, sr, frames);
+        Tone.MixMetronomeRt(sl.AsSpan(0, frames), sr.AsSpan(0, frames), frames, Tone.Chain.TempoBpm);
 
         // 5) 스테레오 출력 피크 측정
         double p0 = 0, p1 = 0;
@@ -1170,30 +1255,121 @@ public sealed class AudioRouter : IAudioTelemetrySource
             return;
 
         int seek = Interlocked.Exchange(ref _backingSeekReq, -1);
-        int pos = seek >= 0 ? seek : Volatile.Read(ref _backingPos);
         bool loop = Volatile.Read(ref _backingLoop) == 1;
+        bool abOn = Volatile.Read(ref _backingAbEnabled) == 1;
         float gain = Volatile.Read(ref _backingVolume);
+        float speed = Volatile.Read(ref _backingSpeed);
+        int pitchSemis = Volatile.Read(ref _backingPitchSemis);
+
         int len = buf.Length;
+        int fA = abOn ? Math.Clamp(Volatile.Read(ref _backingLoopA), 0, Math.Max(0, len - 1)) : 0;
+        int rawB = Volatile.Read(ref _backingLoopB);
+        int fB = (abOn && rawB > fA + buf.SampleRate / 4) ? Math.Min(len, rawB) : len;
+        int startFrame = fA;
+        int endFrame = Math.Max(startFrame + 1, fB);
+        int rangeLen = endFrame - startFrame;
+
+        if (seek >= 0)
+        {
+            double clamped = Math.Clamp(seek, startFrame, endFrame - 1);
+            _backingPlayhead = clamped;
+            _grainStartA = clamped;
+            _grainStartB = clamped;
+            _grainPhase = 0.0;
+        }
+
         var bL = buf.Left;
         var bR = buf.Right;
+        bool stretchOrShift = MathF.Abs(speed - 1.0f) >= 0.005f || pitchSemis != 0;
+
+        if (!stretchOrShift)
+        {
+            int pos = seek >= 0 ? (int)_backingPlayhead : Volatile.Read(ref _backingPos);
+            if (pos < startFrame) pos = startFrame;
+            for (int i = 0; i < frames; i++)
+            {
+                if (pos >= endFrame)
+                {
+                    if (!loop && !abOn)
+                    {
+                        Volatile.Write(ref _backingPlaying, 0);
+                        pos = startFrame;
+                        break;
+                    }
+                    pos = startFrame;
+                }
+                sl[i] = Math.Clamp(sl[i] + bL[pos] * gain, -0.99f, 0.99f);
+                sr[i] = Math.Clamp(sr[i] + bR[pos] * gain, -0.99f, 0.99f);
+                pos++;
+            }
+            _backingPlayhead = pos;
+            Volatile.Write(ref _backingPos, pos);
+            return;
+        }
+
+        const double grainLen = 2048.0;
+        const double invGrainLen = 1.0 / grainLen;
+        double pitchRatio = Math.Pow(2.0, pitchSemis / 12.0);
+        double playhead = seek >= 0 ? _backingPlayhead : _backingPlayhead;
+        if (playhead < startFrame || playhead >= endFrame) playhead = startFrame;
 
         for (int i = 0; i < frames; i++)
         {
-            if (pos >= len)
+            if (playhead >= endFrame)
             {
-                if (!loop)
+                if (!loop && !abOn)
                 {
                     Volatile.Write(ref _backingPlaying, 0);
-                    pos = 0;
+                    playhead = startFrame;
                     break;
                 }
-                pos = 0;
+                playhead = startFrame + ((playhead - startFrame) % rangeLen);
             }
-            sl[i] = Math.Clamp(sl[i] + bL[pos] * gain, -0.99f, 0.99f);
-            sr[i] = Math.Clamp(sr[i] + bR[pos] * gain, -0.99f, 0.99f);
-            pos++;
+
+            double prevPhaseA = _grainPhase;
+            double phaseA = prevPhaseA + invGrainLen;
+            if (phaseA >= 1.0)
+            {
+                phaseA -= 1.0;
+                _grainStartA = playhead;
+            }
+            if (prevPhaseA < 0.5 && phaseA >= 0.5)
+            {
+                _grainStartB = playhead;
+            }
+            _grainPhase = phaseA;
+
+            double phaseB = phaseA >= 0.5 ? phaseA - 0.5 : phaseA + 0.5;
+            double idxA = _grainStartA + (phaseA * grainLen) * pitchRatio;
+            double idxB = _grainStartB + (phaseB * grainLen) * pitchRatio;
+
+            float wA = (float)(0.5 * (1.0 - Math.Cos(2.0 * Math.PI * phaseA)));
+            float wB = 1.0f - wA;
+
+            float sL = wA * SampleLinearWrapped(bL, idxA, startFrame, rangeLen)
+                     + wB * SampleLinearWrapped(bL, idxB, startFrame, rangeLen);
+            float sR = wA * SampleLinearWrapped(bR, idxA, startFrame, rangeLen)
+                     + wB * SampleLinearWrapped(bR, idxB, startFrame, rangeLen);
+
+            sl[i] = Math.Clamp(sl[i] + sL * gain, -0.99f, 0.99f);
+            sr[i] = Math.Clamp(sr[i] + sR * gain, -0.99f, 0.99f);
+            playhead += speed;
         }
-        Volatile.Write(ref _backingPos, pos);
+
+        _backingPlayhead = playhead;
+        Volatile.Write(ref _backingPos, Math.Clamp((int)playhead, startFrame, len - 1));
+    }
+
+    private static float SampleLinearWrapped(float[] data, double absIdx, int start, int rangeLen)
+    {
+        double rel = absIdx - start;
+        rel -= Math.Floor(rel / rangeLen) * rangeLen;
+        int i0 = start + (int)rel;
+        if (i0 >= start + rangeLen) i0 = start;
+        int i1 = i0 + 1;
+        if (i1 >= start + rangeLen) i1 = start;
+        float frac = (float)(rel - Math.Floor(rel));
+        return data[i0] + frac * (data[i1] - data[i0]);
     }
 
     public void Stop(string reason = "사용자 중지")

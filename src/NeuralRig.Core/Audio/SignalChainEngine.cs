@@ -83,6 +83,10 @@ public sealed partial class SignalChainEngine
         PitchCapo,
         PitchWhammy,
         PitchOctaver,
+        AmpBassSvt,
+        AmpBassB7k,
+        AmpBassDi,
+        AmpAcousticPre,
         CustomPedal,
         CustomAmp,
         CustomCab,
@@ -1365,6 +1369,10 @@ public sealed partial class SignalChainEngine
             "amp_recto" => (BlockOp.AmpWhiteBox, 8),  // Mesa Dual Rectifier (Modern J-Rock/Anisong)
             "amp_be100" => (BlockOp.AmpWhiteBox, 9),  // Friedman BE-100 (Boutique J-Rock)
             "amp_jc120" => (BlockOp.AmpJc120, 0),     // Roland JC-120 Jazz Chorus (Japanese Studio Clean)
+            "amp_svt" => (BlockOp.AmpBassSvt, 0),     // Ampeg SVT-CL Tube Bass Amp
+            "amp_b7k" => (BlockOp.AmpBassB7k, 0),     // Darkglass Microtubes B7K Crossover Drive
+            "amp_bass_di" => (BlockOp.AmpBassDi, 0),  // Studio Clean Bass DI Preamp
+            "amp_acoustic" => (BlockOp.AmpAcousticPre, 0), // Acoustic Class-A Body Preamp + Notch
             "nam_capture" => (BlockOp.NamCapture, 0),
             "cab_v30" => (BlockOp.CabIr, 0),
             "cab_custom" => (BlockOp.CabIr, 1),
@@ -1374,6 +1382,11 @@ public sealed partial class SignalChainEngine
             "cab_1960bv" => (BlockOp.CabIr, 7),       // Marshall 1960BV 4x12 V30 Straight
             "cab_mesa412" => (BlockOp.CabIr, 5),      // Mesa/Boogie Rectifier 4x12
             "cab_jensen112" => (BlockOp.CabIr, 6),    // 1x12 Fender Jensen Open
+            "cab_bass810" => (BlockOp.CabIr, 8),      // Ampeg 8x10 Bass Fridge
+            "cab_bass410" => (BlockOp.CabIr, 9),      // Modern 4x10 Bass + Horn
+            "cab_ac_dread" => (BlockOp.CabIr, 10),    // Dreadnought Steel-String Body IR
+            "cab_ac_om" => (BlockOp.CabIr, 11),       // OM Fingerstyle Acoustic Body IR
+            "cab_ac_nylon" => (BlockOp.CabIr, 12),    // Classical Nylon Body IR
             "eq_graphic5" => (BlockOp.EqGraphic5, 0),
             "eq_ge7" => (BlockOp.EqBossGe7, 0),
             "eq_parametric" => (BlockOp.EqParametric, 0),
@@ -1585,6 +1598,70 @@ public sealed partial class SignalChainEngine
                     st.F3R.SetHighPass(sr, 55.0, 0.707);
                     break;
                 }
+                case BlockOp.AmpBassSvt:
+                {
+                    double bG = (Math.Clamp(sl.P1, 0f, 10f) - 5.0) * 2.2;
+                    double midHz = 220.0 + Math.Clamp(sl.P5, 0f, 10f) * 80.0; // 220Hz..1020Hz selector sweep
+                    double mG = (Math.Clamp(sl.P2, 0f, 10f) - 5.0) * 2.0;
+                    double tG = (Math.Clamp(sl.P3, 0f, 10f) - 5.0) * 2.0;
+                    double hiG = (Math.Clamp(sl.P6, 0f, 10f) - 5.0) * 1.4;
+                    st.F0L.SetHighPass(sr, 30.0, 0.707);
+                    st.F1L.SetLowShelf(sr, 65.0, 4.5, 0.72);
+                    st.F2L.SetPeaking(sr, 480.0, 0.9, -3.5);
+                    st.F3L.SetPeaking(sr, 65.0, 0.85, bG);
+                    st.F4L.SetPeaking(sr, midHz, 0.95, mG);
+                    st.F5L.SetHighShelf(sr, 3200.0, tG, 0.75);
+                    st.F6L.SetHighShelf(sr, 5200.0, hiG, 0.75);
+                    break;
+                }
+                case BlockOp.AmpBassB7k:
+                {
+                    double bG = (Math.Clamp(sl.P2, 0f, 10f) - 5.0) * 2.1;
+                    double lmG = (Math.Clamp(sl.P3, 0f, 10f) - 5.0) * 1.8;
+                    double hmG = (Math.Clamp(sl.P4, 0f, 10f) - 5.0) * 1.9;
+                    double tG = (Math.Clamp(sl.P5, 0f, 10f) - 5.0) * 2.1;
+                    st.F0L.SetLowPass(sr, 220.0, 0.707);   // Clean low path
+                    st.F1L.SetHighPass(sr, 220.0, 0.707);  // CMOS driven high path
+                    st.F2L.SetPeaking(sr, 100.0, 0.85, bG);
+                    st.F3L.SetPeaking(sr, 500.0, 0.95, lmG);
+                    st.F4L.SetPeaking(sr, 1800.0, 1.0, hmG);
+                    st.F5L.SetHighShelf(sr, 4500.0, tG, 0.72);
+                    break;
+                }
+                case BlockOp.AmpBassDi:
+                {
+                    double bG = (Math.Clamp(sl.P2, 0f, 10f) - 5.0) * 1.9;
+                    double mG = (Math.Clamp(sl.P3, 0f, 10f) - 5.0) * 1.8;
+                    double tG = (Math.Clamp(sl.P4, 0f, 10f) - 5.0) * 2.0;
+                    double pG = (Math.Clamp(sl.P5, 0f, 10f) - 5.0) * 1.5;
+                    st.F0L.SetHighPass(sr, 32.0, 0.707);
+                    st.F1L.SetPeaking(sr, 80.0, 0.85, bG);
+                    st.F2L.SetPeaking(sr, 500.0, 0.95, mG);
+                    st.F3L.SetHighShelf(sr, 3200.0, tG, 0.75);
+                    st.F4L.SetHighShelf(sr, 5500.0, pG, 0.75);
+                    break;
+                }
+                case BlockOp.AmpAcousticPre:
+                {
+                    double notchHz = Math.Clamp(sl.P4 > 40f ? sl.P4 : 160f, 70f, 450f);
+                    double notchDb = Math.Clamp(sl.P5, -18f, 0f);
+                    double bG = (Math.Clamp(sl.P1, 0f, 10f) - 5.0) * 1.8;
+                    double mG = (Math.Clamp(sl.P2, 0f, 10f) - 5.0) * 1.8;
+                    double tG = (Math.Clamp(sl.P3, 0f, 10f) - 5.0) * 1.9;
+                    st.F0L.SetHighPass(sr, 55.0, 0.707);
+                    st.F1L.SetPeaking(sr, notchHz, 4.5, notchDb);
+                    st.F2L.SetPeaking(sr, 120.0, 0.85, bG);
+                    st.F3L.SetPeaking(sr, 750.0, 0.95, mG);
+                    st.F4L.SetHighShelf(sr, 3600.0, tG, 0.75);
+                    st.F5L.SetHighShelf(sr, 10000.0, 1.8, 0.75);
+                    st.F0R.CopyCoeffsFrom(in st.F0L);
+                    st.F1R.CopyCoeffsFrom(in st.F1L);
+                    st.F2R.CopyCoeffsFrom(in st.F2L);
+                    st.F3R.CopyCoeffsFrom(in st.F3L);
+                    st.F4R.CopyCoeffsFrom(in st.F4L);
+                    st.F5R.CopyCoeffsFrom(in st.F5L);
+                    break;
+                }
                 case BlockOp.AmpWhiteBox:
                     switch (sl.SubModel)
                     {
@@ -1788,6 +1865,17 @@ public sealed partial class SignalChainEngine
             _smoothReady = true;
         }
 
+        // Capture raw pre-trim peak for Auto Input Calibration (0 B RT alloc)
+        float rawPkL = 0f, rawPkR = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float al = MathF.Abs(chL[i]);
+            float ar = MathF.Abs(chR[i]);
+            if (al > rawPkL) rawPkL = al;
+            if (ar > rawPkR) rawPkR = ar;
+        }
+        host.AdvanceInputCalibrationRt(rawPkL, rawPkR, n);
+
         // Input Trim (per-sample smoothed to eliminate zipper noise)
         if (MathF.Abs(_smoothInGain - 1f) > 1e-4f || MathF.Abs(snap.InputGain - 1f) > 1e-4f)
         {
@@ -1961,6 +2049,22 @@ public sealed partial class SignalChainEngine
 
             case BlockOp.AmpJc120:
                 ProcessJc120(st, bufL, bufR, n, sl.P0, sl.P4);
+                break;
+
+            case BlockOp.AmpBassSvt:
+                ProcessBassSvt(st, bufL, bufR, n, sl.P0, sl.P4, sl.P7 > 0.5f);
+                break;
+
+            case BlockOp.AmpBassB7k:
+                ProcessBassB7k(st, bufL, bufR, n, sl.P0, sl.P1, sl.P6);
+                break;
+
+            case BlockOp.AmpBassDi:
+                ProcessBassDi(st, bufL, bufR, n, sl.P0, sl.P1, sl.P6);
+                break;
+
+            case BlockOp.AmpAcousticPre:
+                ProcessAcousticPre(st, bufL, bufR, n, sl.P0, sl.P6, sl.P7 > 0.5f);
                 break;
 
             case BlockOp.NamCapture:

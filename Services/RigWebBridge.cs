@@ -192,6 +192,7 @@ public sealed class RigWebBridge : IDisposable
         _router.Tone.WetMix = Math.Clamp(_settings.ToneMixPct, 0f, 100f) / 100f;
         _router.Tone.OutputGainDb = Math.Clamp(_settings.ToneGainDb, -12f, 12f);
         _router.Tone.GateThresholdDb = Math.Clamp(_settings.ToneGateDb, -80f, -20f);
+        _router.Tone.LimiterMode = (OutputLimiterMode)Math.Clamp(_settings.OutputLimiterMode, 0, 2);
         SyncVisualizerCabIr();
 
         if (string.IsNullOrEmpty(_settings.InputDriver)
@@ -258,9 +259,11 @@ public sealed class RigWebBridge : IDisposable
         var backing = _router.GetBackingState();
         var looper = _router.Tone.Looper.GetSnapshot();
         var recorder = _router.Recorder.GetSnapshot();
+        var autoCal = _router.Tone.GetCalibrationSnapshot();
+        var metro = _router.Tone.GetMetronomeSnapshot();
         bool running = _router.IsRunning;
         bool looperActive = _router.Tone.Looper.State is LooperState.Recording or LooperState.Playing or LooperState.Overdubbing;
-        bool settled = !running && !backing.Playing && !_guitarAnalyzer.IsActive && !recorder.Recording && !recorder.ReampPlaying && !looperActive && _meterL == 0f && _meterR == 0f && _inMeterL == 0f && _inMeterR == 0f && !clip && !inClip;
+        bool settled = !running && !backing.Playing && !_guitarAnalyzer.IsActive && !autoCal.Active && !metro.Enabled && !recorder.Recording && !recorder.ReampPlaying && !looperActive && _meterL == 0f && _meterR == 0f && _inMeterL == 0f && _inMeterR == 0f && !clip && !inClip;
         if (settled && _wasIdleSettled)
             return;
         _wasIdleSettled = settled;
@@ -292,6 +295,8 @@ public sealed class RigWebBridge : IDisposable
             inMeterL = MathF.Round(_inMeterL, 4),
             inMeterR = MathF.Round(_inMeterR, 4),
             inClip,
+            autoCal,
+            metronome = metro,
             guitarAnalysis,
             latency = lat is null ? null : new
             {
@@ -348,6 +353,11 @@ public sealed class RigWebBridge : IDisposable
                 "updateWhiteBoxParams" => UpdateWhiteBoxParams(payload),
                 "updateSignalChain" => UpdateSignalChain(payload),
                 "setIoGain" => SetIoGain(payload),
+                "startAutoInputCal" => StartAutoInputCal(payload),
+                "cancelAutoInputCal" => CancelAutoInputCal(),
+                "getAutoInputCal" => _router.Tone.GetCalibrationSnapshot(),
+                "setMetronome" => SetMetronome(payload),
+                "saveSetlist" => SaveSetlist(payload),
                 "saveUserPreset" => SaveUserPreset(payload),
                 "deleteUserPreset" => DeleteUserPreset(GetStr(payload, "presetId")),
                 "selectTone" => SelectTone(GetStr(payload, "id")),
@@ -435,6 +445,10 @@ public sealed class RigWebBridge : IDisposable
             whiteBox = _router.Tone.WhiteBox.GetParamsSnapshot(),
             signalChain = _router.Tone.Chain.GetConfigSnapshot(),
             ioGainLock = _settings.IoGainLock,
+            outputLimiterMode = _settings.OutputLimiterMode,
+            setlistPresetIds = _settings.SetlistPresetIds ?? new List<string>(),
+            metronome = _router.Tone.GetMetronomeSnapshot(),
+            autoCal = _router.Tone.GetCalibrationSnapshot(),
             savedPresets = _settings.SavedPresets ?? new List<SignalChainConfigDto>(),
             guitarProfiles = _settings.GuitarProfiles ?? new List<GuitarProfileDto>(),
             activeGuitarProfileId = _settings.ActiveGuitarProfileId ?? "",
@@ -789,11 +803,21 @@ public sealed class RigWebBridge : IDisposable
             _settings.IoGainLock = nextLock;
         }
 
+        bool limChanged = false;
+        if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("outputLimiterMode", out var lmEl) &&
+            lmEl.TryGetInt32(out int lmVal))
+        {
+            int nextLim = Math.Clamp(lmVal, 0, 2);
+            limChanged = _settings.OutputLimiterMode != nextLim;
+            _settings.OutputLimiterMode = nextLim;
+            _router.Tone.LimiterMode = (OutputLimiterMode)nextLim;
+        }
+
         _router.Tone.Chain.SetIoGainFromUi(inDb, outDb);
         _settings.SignalChain ??= new SignalChainConfigDto();
         if (inDb.HasValue) _settings.SignalChain.InputGainDb = inDb.Value;
         if (outDb.HasValue) _settings.SignalChain.OutputGainDb = outDb.Value;
-        if (commit || lockChanged)
+        if (commit || lockChanged || limChanged)
             _settings.Save();
 
         return new
@@ -802,7 +826,67 @@ public sealed class RigWebBridge : IDisposable
             inputGainDb = _settings.SignalChain.InputGainDb,
             outputGainDb = _settings.SignalChain.OutputGainDb,
             ioGainLock = _settings.IoGainLock,
+            outputLimiterMode = _settings.OutputLimiterMode,
         };
+    }
+
+    private object StartAutoInputCal(JsonElement payload)
+    {
+        float durSec = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("durationSec", out var dEl) && dEl.TryGetSingle(out float dVal)
+            ? dVal
+            : 2.5f;
+        float curDb = _settings.SignalChain?.InputGainDb ?? 0f;
+        _router.Tone.StartInputCalibration(curDb, durSec);
+        _wasIdleSettled = false;
+        return _router.Tone.GetCalibrationSnapshot();
+    }
+
+    private object CancelAutoInputCal()
+    {
+        _router.Tone.CancelInputCalibration();
+        _wasIdleSettled = false;
+        return _router.Tone.GetCalibrationSnapshot();
+    }
+
+    private object SetMetronome(JsonElement payload)
+    {
+        bool? enabled = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("enabled", out var eEl) &&
+                        eEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? eEl.ValueKind == JsonValueKind.True
+            : null;
+        float? volume = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("volume", out var vEl) && vEl.TryGetSingle(out float vf)
+            ? vf
+            : null;
+        int? beatsPerBar = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("beatsPerBar", out var bEl) && bEl.TryGetInt32(out int bi)
+            ? bi
+            : null;
+        int? subdiv = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("subdiv", out var sEl) && sEl.TryGetInt32(out int si)
+            ? si
+            : null;
+
+        _router.Tone.SetMetronome(enabled, volume, beatsPerBar, subdiv);
+        _wasIdleSettled = false;
+        return _router.Tone.GetMetronomeSnapshot();
+    }
+
+    private object SaveSetlist(JsonElement payload)
+    {
+        var list = new List<string>();
+        if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("presetIds", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var el in arr.EnumerateArray())
+            {
+                if (el.ValueKind == JsonValueKind.String)
+                {
+                    string id = el.GetString()?.Trim() ?? "";
+                    if (!string.IsNullOrEmpty(id))
+                        list.Add(id);
+                }
+            }
+        }
+        _settings.SetlistPresetIds = list;
+        _settings.Save();
+        return new { ok = true, setlistPresetIds = _settings.SetlistPresetIds };
     }
 
     private object UpdateSignalChain(JsonElement payload)
@@ -1420,8 +1504,23 @@ public sealed class RigWebBridge : IDisposable
         double? seekSec = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("seekSec", out var sk) && sk.TryGetDouble(out double sf)
             ? sf
             : null;
+        double? loopASec = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("loopASec", out var la) && la.TryGetDouble(out double laf)
+            ? laf
+            : null;
+        double? loopBSec = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("loopBSec", out var lb) && lb.TryGetDouble(out double lbf)
+            ? lbf
+            : null;
+        bool? abEnabled = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("abEnabled", out var ab) && (ab.ValueKind == JsonValueKind.True || ab.ValueKind == JsonValueKind.False)
+            ? ab.GetBoolean()
+            : null;
+        float? speed = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("speed", out var sp) && sp.TryGetSingle(out float spf)
+            ? spf
+            : null;
+        int? pitchSemitones = payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("pitchSemitones", out var pt) && pt.TryGetInt32(out int pti)
+            ? pti
+            : null;
 
-        var st = _router.SetBackingControl(playing, loop, volume, seekSec);
+        var st = _router.SetBackingControl(playing, loop, volume, seekSec, loopASec, loopBSec, abEnabled, speed, pitchSemitones);
         _wasIdleSettled = false;
         return new { backing = st };
     }

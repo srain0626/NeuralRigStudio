@@ -14,7 +14,7 @@ public sealed class CabinetIrBank
 {
     public const int TapCount = 1024;
     public const int MaxWavTapCount = PartitionedIr.MaxTaps;
-    public const int ModelCount = 8; // indices 0..7 (1 = custom placeholder -> falls back to 0)
+    public const int ModelCount = 13; // 0..7 Guitar Cabs, 8..9 Bass Cabs, 10..12 Acoustic Body IRs
 
     private readonly float[][] _irs = new float[ModelCount][];
     private readonly float[][] _irsRev = new float[ModelCount][];
@@ -70,6 +70,57 @@ public sealed class CabinetIrBank
         LoadMeasuredOrFallback(7, "NeuralRigStudio.CabIRs.cab_1960bv.wav", sampleRate, () =>
             BuildModel(7, sampleRate, hpHz: 80, hpQ: 1.35, bodyHz: 130, bodyAmt: 0.56, midHz: 2050, midW: 720, midAmt: 0.72,
                 dipHz: 4100, dipW: 500, dipAmt: 0.30, lpHz: 4850, lpOrder: 4.0, erDelayMs: 1.30, erGain: -0.11));
+
+        // 8: Ampeg SVT-810E Classic 8x10 Sealed Bass Fridge
+        LoadSynthesizedSlot(8, sampleRate, () =>
+            BuildModel(8, sampleRate, hpHz: 42, hpQ: 1.15, bodyHz: 88, bodyAmt: 0.68, midHz: 680, midW: 360, midAmt: 0.42,
+                dipHz: 2500, dipW: 650, dipAmt: 0.38, lpHz: 4300, lpOrder: 3.6, erDelayMs: 1.50, erGain: -0.09));
+
+        // 9: Modern 4x10 Bass Cab + Horn Tweeter
+        LoadSynthesizedSlot(9, sampleRate, () =>
+            BuildModel(9, sampleRate, hpHz: 45, hpQ: 1.20, bodyHz: 96, bodyAmt: 0.52, midHz: 1850, midW: 720, midAmt: 0.48,
+                dipHz: 420, dipW: 190, dipAmt: 0.20, lpHz: 8400, lpOrder: 2.8, erDelayMs: 1.35, erGain: -0.08));
+
+        // 10: Dreadnought Steel-String Acoustic Body IR
+        LoadMeasuredCurveSlot(10, sampleRate, new (double freqHz, double db)[]
+        {
+            (55, -14.0), (98, 4.5), (145, -2.0), (195, 3.8), (340, 1.2),
+            (620, -1.5), (1200, -0.8), (2100, -4.2), (4200, 1.0), (8500, 2.2), (13500, -3.5)
+        }, erDelayMs: 2.4, erGain: 0.12);
+
+        // 11: OM / Auditorium Fingerstyle Acoustic Body IR
+        LoadMeasuredCurveSlot(11, sampleRate, new (double freqHz, double db)[]
+        {
+            (65, -15.0), (118, 3.8), (225, 2.6), (480, 0.8), (1100, 0.5),
+            (2300, -3.2), (5200, 2.0), (10500, 2.5), (14500, -3.0)
+        }, erDelayMs: 2.1, erGain: 0.11);
+
+        // 12: Classical Nylon Concert Acoustic Body IR
+        LoadMeasuredCurveSlot(12, sampleRate, new (double freqHz, double db)[]
+        {
+            (60, -13.0), (105, 4.8), (235, 3.6), (520, 1.5), (1250, -0.5),
+            (2800, -4.5), (5500, -2.5), (9500, -6.0), (13000, -12.0)
+        }, erDelayMs: 2.7, erGain: 0.14);
+    }
+
+    private void LoadSynthesizedSlot(int slot, int sampleRate, Action buildAction)
+    {
+        _isMeasured[slot] = false;
+        buildAction();
+        if (_irs[slot] is { Length: > 0 } ir)
+            _partIrs[slot] = PartitionedIr.Compile(ir);
+    }
+
+    private void LoadMeasuredCurveSlot(int slot, int sampleRate, ReadOnlySpan<(double freqHz, double db)> curve, double erDelayMs, double erGain)
+    {
+        var ir = SynthesizeCustomCabIrFromMeasuredCurve(sampleRate, curve, erDelayMs, erGain);
+        var rev = new float[ir.Length];
+        for (int i = 0; i < ir.Length; i++)
+            rev[i] = ir[ir.Length - 1 - i];
+        _irs[slot] = ir;
+        _irsRev[slot] = rev;
+        _partIrs[slot] = PartitionedIr.Compile(ir);
+        _isMeasured[slot] = true;
     }
 
     private void LoadMeasuredOrFallback(int slot, string resourceName, int sampleRate, Action fallback)

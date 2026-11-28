@@ -454,6 +454,8 @@ public sealed class NeuralRigPluginKernel : IAudioTelemetrySource, IDisposable
 
         _processor.Process(sl, sr, len);
         _recorder.CaptureWetRt(sl, sr, len);
+        if (_processor.MetronomeEnabled)
+            _processor.MixMetronomeRt(sl, sr, len, _processor.Chain.TempoBpm);
 
         if (Volatile.Read(ref _tunerMute) == 1)
         {

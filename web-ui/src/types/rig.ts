@@ -165,6 +165,10 @@ export interface AppSettingsDto {
   whiteBox?: WhiteBoxParamsDto
   signalChain?: SignalChainConfigDto
   ioGainLock?: boolean
+  outputLimiterMode?: number
+  setlistPresetIds?: string[]
+  metronome?: MetronomeStateDto
+  autoCal?: AutoInputCalStateDto
   savedPresets?: SignalChainConfigDto[]
   hasChosenAuthMode?: boolean
   hasCompletedTutorial?: boolean
@@ -277,6 +281,28 @@ export interface BackingTrackStateDto {
   durationSec: number
   name: string
   path: string
+  loopASec?: number
+  loopBSec?: number
+  abEnabled?: boolean
+  speed?: number
+  pitchSemitones?: number
+}
+
+export interface MetronomeStateDto {
+  enabled: boolean
+  volume: number
+  beatsPerBar: number
+  subdiv: number
+  currentBeat: number
+}
+
+export interface AutoInputCalStateDto {
+  active: boolean
+  done: boolean
+  tooQuiet: boolean
+  progressPct: number
+  peakDb: number
+  suggestedDb: number
 }
 
 export interface TunerSnapshotDto {
@@ -435,6 +461,10 @@ export interface StudioInitSnapshot {
   whiteBox?: WhiteBoxParamsDto
   signalChain?: SignalChainConfigDto
   ioGainLock?: boolean
+  outputLimiterMode?: number
+  setlistPresetIds?: string[]
+  metronome?: MetronomeStateDto
+  autoCal?: AutoInputCalStateDto
   savedPresets?: SignalChainConfigDto[]
   guitarProfiles?: GuitarProfileDto[]
   activeGuitarProfileId?: string
@@ -460,6 +490,8 @@ export interface TelemetryFrame {
   inMeterL?: number
   inMeterR?: number
   inClip?: boolean
+  autoCal?: AutoInputCalStateDto
+  metronome?: MetronomeStateDto
   guitarAnalysis?: GuitarAnalysisLiveStateDto | null
   latency: {
     inMs: number

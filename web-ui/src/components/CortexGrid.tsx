@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react"
 import {
   ArrowLeft,
   ArrowRight,
+  ClipboardPaste,
+  Copy,
   Lock,
   Plus,
   Power,
@@ -9,6 +11,7 @@ import {
   Repeat,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Unlock,
 } from "lucide-react"
@@ -24,7 +27,12 @@ import { Slider } from "@/components/ui/slider"
 import { Hint } from "@/components/ui/tooltip"
 import { CATEGORY_MAP, DEVICE_MAP, TEMPO_SYNC_DIVISIONS, supportsTempoSync } from "@/data/cortexCatalog"
 import { useI18n } from "@/lib/i18n"
-import type { MidiSnapshotDto, ModelProfileSummary, SignalChainConfigDto } from "@/types/rig"
+import type {
+  AutoInputCalStateDto,
+  MidiSnapshotDto,
+  ModelProfileSummary,
+  SignalChainConfigDto,
+} from "@/types/rig"
 
 const IO_HEADROOM_PADS = [-12, -6, 0, 6]
 
@@ -86,6 +94,14 @@ interface CortexGridProps {
     valueDb: number,
     opts?: { commit?: boolean; discrete?: boolean }
   ) => void
+  outputLimiterMode?: number
+  onCycleOutputLimiterMode?: () => void
+  autoCal?: AutoInputCalStateDto | null
+  onStartAutoInputCal?: () => void
+  onCancelAutoInputCal?: () => void
+  hasCopiedSlot?: boolean
+  onCopySlot?: (idx: number) => void
+  onPasteSlot?: (idx: number) => void
 }
 
 export const CortexGrid: React.FC<CortexGridProps> = ({
@@ -111,6 +127,14 @@ export const CortexGrid: React.FC<CortexGridProps> = ({
   onToggleIoGainLock,
   onIoGainBegin,
   onIoGainChange,
+  outputLimiterMode = 0,
+  onCycleOutputLimiterMode,
+  autoCal = null,
+  onStartAutoInputCal,
+  onCancelAutoInputCal,
+  hasCopiedSlot = false,
+  onCopySlot,
+  onPasteSlot,
 }) => {
   const { tx } = useI18n()
   const [dragOverSlot, setDragOverSlot] = useState<number | null>(null)
@@ -175,34 +199,51 @@ export const CortexGrid: React.FC<CortexGridProps> = ({
 
     if (!def || !cat) {
       return (
-        <Hint
-          key={slotIdx}
-          content={tx(
-            `빈 슬롯 #${slotNum} — 클릭하여 장비 추가`,
-            `Empty Slot #${slotNum} — Click to add gear`
-          )}
-        >
-          <button
-            type="button"
-            onClick={() => onSelectSlot(slotIdx, true)}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              onSelectSlot(slotIdx, true)
-            }}
-            onDragOver={(e) => handleDragOver(e, slotIdx)}
-            onDragLeave={() => setDragOverSlot(null)}
-            onDrop={(e) => handleDrop(e, slotIdx)}
-            className={`relative z-10 w-full max-w-[126px] h-[86px] rounded-[14px] flex items-center justify-center font-mono transition-all duration-200 cursor-pointer ${
-              isDragOver
-                ? "bg-white/15 border-2 border-dashed border-primary text-primary scale-[1.03]"
-                : isSelected
-                  ? "bg-white/10 border border-primary/80 text-oled-foreground shadow-[0_0_0_1px_var(--signal-hot)]"
-                  : "bg-white/[0.03] border border-dashed border-white/14 text-white/35 hover:border-white/35 hover:text-white/80 hover:bg-white/[0.06]"
-            }`}
-          >
-            <Plus className="size-5 opacity-80" strokeWidth={1.6} />
-          </button>
-        </Hint>
+        <ContextMenu key={slotIdx}>
+          <ContextMenuTrigger asChild>
+            <span className="w-full max-w-[126px] min-w-0 flex justify-center">
+              <Hint
+                content={tx(
+                  `빈 슬롯 #${slotNum} — 클릭하여 장비 추가${hasCopiedSlot ? " · 우클릭 붙여넣기" : ""}`,
+                  `Empty Slot #${slotNum} — Click to add gear${hasCopiedSlot ? " · Right-click paste" : ""}`
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectSlot(slotIdx, true)}
+                  onDragOver={(e) => handleDragOver(e, slotIdx)}
+                  onDragLeave={() => setDragOverSlot(null)}
+                  onDrop={(e) => handleDrop(e, slotIdx)}
+                  className={`relative z-10 w-full max-w-[126px] h-[86px] rounded-[14px] flex items-center justify-center font-mono transition-all duration-200 cursor-pointer ${
+                    isDragOver
+                      ? "bg-white/15 border-2 border-dashed border-primary text-primary scale-[1.03]"
+                      : isSelected
+                        ? "bg-white/10 border border-primary/80 text-oled-foreground shadow-[0_0_0_1px_var(--signal-hot)]"
+                        : "bg-white/[0.03] border border-dashed border-white/14 text-white/35 hover:border-white/35 hover:text-white/80 hover:bg-white/[0.06]"
+                  }`}
+                >
+                  <Plus className="size-5 opacity-80" strokeWidth={1.6} />
+                </button>
+              </Hint>
+            </span>
+          </ContextMenuTrigger>
+          <ContextMenuContent>
+            <ContextMenuItem onSelect={() => onSelectSlot(slotIdx, true)}>
+              <span className="flex items-center gap-2 min-w-0">
+                <Plus className="size-3.5 shrink-0" />
+                <span className="truncate">{tx("장비 선택하여 추가", "Add Gear to Slot")}</span>
+              </span>
+            </ContextMenuItem>
+            {hasCopiedSlot && onPasteSlot && (
+              <ContextMenuItem onSelect={() => onPasteSlot(slotIdx)}>
+                <span className="flex items-center gap-2 min-w-0">
+                  <ClipboardPaste className="size-3.5 text-primary shrink-0" />
+                  <span className="truncate">{tx("복사한 블록 붙여넣기 (Ctrl+V)", "Paste Block (Ctrl+V)")}</span>
+                </span>
+              </ContextMenuItem>
+            )}
+          </ContextMenuContent>
+        </ContextMenu>
       )
     }
 
@@ -399,6 +440,22 @@ export const CortexGrid: React.FC<CortexGridProps> = ({
               <span className="truncate">{tx("파라미터 기본값 복원", "Reset Parameters")}</span>
             </span>
           </ContextMenuItem>
+          {onCopySlot && (
+            <ContextMenuItem onSelect={() => onCopySlot(slotIdx)}>
+              <span className="flex items-center gap-2 min-w-0">
+                <Copy className="size-3.5 shrink-0" />
+                <span className="truncate">{tx("블록 복사 (Ctrl+C)", "Copy Block (Ctrl+C)")}</span>
+              </span>
+            </ContextMenuItem>
+          )}
+          {hasCopiedSlot && onPasteSlot && (
+            <ContextMenuItem onSelect={() => onPasteSlot(slotIdx)}>
+              <span className="flex items-center gap-2 min-w-0">
+                <ClipboardPaste className="size-3.5 shrink-0" />
+                <span className="truncate">{tx("여기에 붙여넣기 (Ctrl+V)", "Paste Here (Ctrl+V)")}</span>
+              </span>
+            </ContextMenuItem>
+          )}
           <ContextMenuSeparator />
           <ContextMenuItem variant="destructive" onSelect={() => onRemoveSlot(slotIdx)}>
             <span className="flex items-center gap-2 min-w-0">
@@ -631,28 +688,98 @@ export const CortexGrid: React.FC<CortexGridProps> = ({
               {formatGainDb(chain.inputGainDb)}
             </button>
           </Hint>
+
+          {onStartAutoInputCal && (
+            <Hint
+              content={
+                autoCal?.active
+                  ? tx(
+                      `자동 입력 레벨 측정 중 (${Math.round(autoCal.progressPct || 0)}%) — 클릭하여 취소`,
+                      `Calibrating input gain (${Math.round(autoCal.progressPct || 0)}%) — click to cancel`
+                    )
+                  : tx(
+                      "기타를 강하게 스트럼하는 동안 -6 dBFS 헤드룸에 맞춰 Input Trim을 자동 설정합니다.",
+                      "Strum hard for 2.5s to auto-calibrate Input Trim to -6 dBFS headroom."
+                    )
+              }
+            >
+              <button
+                type="button"
+                onClick={() => (autoCal?.active ? onCancelAutoInputCal?.() : onStartAutoInputCal())}
+                className={`h-6 px-2 rounded-full border font-mono text-[10px] font-semibold inline-flex items-center gap-1 shrink-0 cursor-pointer transition-colors ${
+                  autoCal?.active
+                    ? "border-primary bg-primary/25 text-primary animate-pulse"
+                    : "border-white/12 bg-white/[0.05] text-oled-muted hover:text-oled-foreground hover:bg-white/10"
+                }`}
+              >
+                <Sparkles className="size-2.5" />
+                <span>
+                  {autoCal?.active
+                    ? `${Math.round(autoCal.progressPct || 0)}%`
+                    : "AUTO"}
+                </span>
+              </button>
+            </Hint>
+          )}
         </div>
 
-        {/* Center: Lock I/O Gain Across Presets */}
-        <Hint
-          content={tx(
-            "활성화하면 프리셋을 바꿔도 현재 Input / Output 게인을 그대로 유지합니다.",
-            "Lock Input / Output gain trim across preset changes."
-          )}
-        >
-          <button
-            type="button"
-            onClick={onToggleIoGainLock}
-            className={`h-6 px-2.5 rounded-full border font-mono text-[10px] font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
-              ioGainLock
-                ? "border-primary/60 bg-primary/20 text-primary"
-                : "border-white/10 bg-white/[0.04] text-oled-muted hover:text-oled-foreground hover:bg-white/[0.08]"
-            }`}
+        {/* Center: Lock I/O Gain + Output Limiter Mode */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Hint
+            content={tx(
+              "활성화하면 프리셋을 바꿔도 현재 Input / Output 게인을 그대로 유지합니다.",
+              "Lock Input / Output gain trim across preset changes."
+            )}
           >
-            {ioGainLock ? <Lock className="size-3" /> : <Unlock className="size-3" />}
-            <span>{tx("I/O 고정", "I/O Lock")}</span>
-          </button>
-        </Hint>
+            <button
+              type="button"
+              onClick={onToggleIoGainLock}
+              className={`h-6 px-2.5 rounded-full border font-mono text-[10px] font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                ioGainLock
+                  ? "border-primary/60 bg-primary/20 text-primary"
+                  : "border-white/10 bg-white/[0.04] text-oled-muted hover:text-oled-foreground hover:bg-white/[0.08]"
+              }`}
+            >
+              {ioGainLock ? <Lock className="size-3" /> : <Unlock className="size-3" />}
+              <span>{tx("I/O 고정", "I/O Lock")}</span>
+            </button>
+          </Hint>
+
+          {onCycleOutputLimiterMode && (
+            <Hint
+              content={
+                outputLimiterMode === 1
+                  ? tx(
+                      "Brickwall (-0.3 dBFS): 디지털 클리핑을 하드 리미트로 원천 차단합니다.",
+                      "Brickwall (-0.3 dBFS): Hard peak ceiling prevents digital clipping."
+                    )
+                  : outputLimiterMode === 2
+                    ? tx(
+                        "Auto-Level: 프리셋/볼륨 편차를 -14 LUFS 근사로 자동 평준화합니다.",
+                        "Auto-Level: Transparently levels output loudness across presets."
+                      )
+                    : tx(
+                        "Soft Knee (기본): 아날로그 테이프/진공관 스타일의 부드러운 세츄레이션 보호.",
+                        "Soft Knee (Default): Warm analog-style soft output saturation."
+                      )
+              }
+            >
+              <button
+                type="button"
+                onClick={onCycleOutputLimiterMode}
+                className={`h-6 px-2 rounded-full border font-mono text-[10px] font-semibold tracking-wider uppercase shrink-0 cursor-pointer transition-colors ${
+                  outputLimiterMode === 1
+                    ? "border-signal-warn/60 bg-signal-warn/18 text-signal-warn"
+                    : outputLimiterMode === 2
+                      ? "border-emerald-400/60 bg-emerald-400/18 text-emerald-300"
+                      : "border-white/12 bg-white/[0.04] text-oled-muted hover:text-oled-foreground hover:bg-white/[0.08]"
+                }`}
+              >
+                {outputLimiterMode === 1 ? "LIMIT" : outputLimiterMode === 2 ? "AUTO-LVL" : "SOFT"}
+              </button>
+            </Hint>
+          )}
+        </div>
 
         {/* OUT Channel: Readout + Trim Slider + Logarithmic Meter + Badge */}
         <div className="flex items-center justify-end gap-2.5 min-w-0 flex-1 basis-[280px]">

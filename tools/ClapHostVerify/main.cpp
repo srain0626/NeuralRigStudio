@@ -187,7 +187,7 @@ int wmain(int argc, wchar_t** argv)
 
     const clap_plugin_descriptor_t* desc = factory->get_plugin_descriptor(factory, 0);
     if (!desc || std::strcmp(desc->id, "com.neuralrig.studio.vstclap") != 0 ||
-        std::strcmp(desc->version, "3.2.0") != 0)
+        std::strcmp(desc->version, "3.3.0") != 0)
     {
         std::fprintf(stderr, "FAIL: Descriptor mismatch (id=%s, ver=%s)\n",
                      desc ? desc->id : "(null)", desc ? desc->version : "(null)");
@@ -201,7 +201,7 @@ int wmain(int argc, wchar_t** argv)
         "ClapHostVerify",
         "NeuralRig Audio",
         "https://neuralrigstudio.seltum.xyz",
-        "3.2.0",
+        "3.3.0",
         &HostGetExt,
         &HostNoOp,
         &HostNoOp,

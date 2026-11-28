@@ -856,6 +856,87 @@ public sealed partial class SignalChainEngine
         }
     }
 
+    private static void ProcessBassSvt(SlotDspState st, Span<float> bufL, Span<float> bufR, int n, float gainKnob, float masterKnob, bool ultraLo)
+    {
+        // Ampeg SVT-CL Tube Bass Amp: Warm 12AX7 + 6550 push-pull saturation + Ultra-Lo / Ultra-Hi EQ
+        float drive = 0.7f + 4.8f * (Math.Clamp(gainKnob, 0f, 10f) / 10f);
+        float master = 0.30f + 1.50f * (Math.Clamp(masterKnob, 0f, 10f) / 10f);
+        for (int i = 0; i < n; i++)
+        {
+            float x = 0.5f * (bufL[i] + bufR[i]);
+            x = st.F0L.Process(x); // 30 Hz sub-sonic HPF
+            if (ultraLo)
+                x = st.F2L.Process(st.F1L.Process(x));
+
+            float pre = x * drive + 0.09f * drive * x * x;
+            float sat = FastTanh(pre * 0.68f) / 0.68f;
+            float post = st.F6L.Process(st.F5L.Process(st.F4L.Process(st.F3L.Process(sat)))) * master;
+            float lim = FastTanh(post * 0.55f) / 0.55f;
+            bufL[i] = lim;
+            bufR[i] = lim;
+        }
+    }
+
+    private static void ProcessBassB7k(SlotDspState st, Span<float> bufL, Span<float> bufR, int n, float driveKnob, float blendPct, float levelKnob)
+    {
+        // Darkglass Microtubes B7K: Parallel clean-low (LPF 220Hz) + CMOS driven-high (HPF 220Hz) crossover + 4-band post EQ
+        float drive = 0.8f + 9.0f * (Math.Clamp(driveKnob, 0f, 10f) / 10f);
+        float blend = Math.Clamp(blendPct, 0f, 100f) / 100f;
+        float level = 0.35f + 1.45f * (Math.Clamp(levelKnob, 0f, 10f) / 10f);
+
+        for (int i = 0; i < n; i++)
+        {
+            float x = 0.5f * (bufL[i] + bufR[i]);
+            float low = st.F0L.Process(x);
+            float high = st.F1L.Process(x);
+
+            float hGain = high * drive;
+            float drivenHigh = (hGain >= 0f
+                ? FastTanh(hGain * 0.92f) / 0.92f
+                : FastTanh(hGain * 1.18f) / 1.18f) * 0.72f;
+
+            float mix = (1f - blend) * (low + high * 0.65f) + blend * (low * 0.85f + drivenHigh);
+            float eq = st.F5L.Process(st.F4L.Process(st.F3L.Process(st.F2L.Process(mix)))) * level;
+            float y = FastTanh(eq * 0.6f) / 0.6f;
+            bufL[i] = y;
+            bufR[i] = y;
+        }
+    }
+
+    private static void ProcessBassDi(SlotDspState st, Span<float> bufL, Span<float> bufR, int n, float driveKnob, float blendPct, float levelKnob)
+    {
+        // Studio Bass Transformer DI Preamp
+        float drive = 0.8f + 3.2f * (Math.Clamp(driveKnob, 0f, 10f) / 10f);
+        float blend = Math.Clamp(blendPct, 0f, 100f) / 100f;
+        float level = 0.35f + 1.40f * (Math.Clamp(levelKnob, 0f, 10f) / 10f);
+
+        for (int i = 0; i < n; i++)
+        {
+            float dry = st.F0L.Process(0.5f * (bufL[i] + bufR[i]));
+            float xfmr = FastTanh(dry * drive * 0.55f + 0.05f * dry * dry) / 0.55f;
+            float mix = dry * (1f - blend) + xfmr * blend;
+            float eq = st.F4L.Process(st.F3L.Process(st.F2L.Process(st.F1L.Process(mix)))) * level;
+            bufL[i] = eq;
+            bufR[i] = eq;
+        }
+    }
+
+    private static void ProcessAcousticPre(SlotDspState st, Span<float> bufL, Span<float> bufR, int n, float gainKnob, float levelKnob, bool phaseInv)
+    {
+        // Class-A Acoustic Preamp + Body-Resonance Anti-Feedback Notch + Phase Invert
+        float inGain = 0.5f + 1.8f * (Math.Clamp(gainKnob, 0f, 10f) / 10f);
+        float level = 0.35f + 1.45f * (Math.Clamp(levelKnob, 0f, 10f) / 10f);
+        float pol = phaseInv ? -1f : 1f;
+
+        for (int i = 0; i < n; i++)
+        {
+            float yL = st.F5L.Process(st.F4L.Process(st.F3L.Process(st.F2L.Process(st.F1L.Process(st.F0L.Process(bufL[i] * inGain)))))) * level * pol;
+            float yR = st.F5R.Process(st.F4R.Process(st.F3R.Process(st.F2R.Process(st.F1R.Process(st.F0R.Process(bufR[i] * inGain)))))) * level * pol;
+            bufL[i] = yL;
+            bufR[i] = yR;
+        }
+    }
+
     // ── Public Schematic Modulation / Wah / Compressor DSP (Zero-Allocation) ──
 
     private static void ProcessOrangeSqueezer(SlotDspState st, Span<float> bufL, Span<float> bufR, int n, int sr, float outputKnob, float biasOrSquash, float mixPct)

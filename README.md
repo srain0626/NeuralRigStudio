@@ -8,20 +8,20 @@
 
 <br />
 
-[![Release](https://img.shields.io/badge/release-v3.2.0-18181b?style=flat-square&labelColor=09090b)](https://github.com/srain0626/NeuralRigStudio/releases)
+[![Release](https://img.shields.io/badge/release-v3.3.0-18181b?style=flat-square&labelColor=09090b)](https://github.com/srain0626/NeuralRigStudio/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-18181b?style=flat-square&labelColor=09090b)](#quick-start)
 [![Plugins](https://img.shields.io/badge/plugins-VST3%20%7C%20CLAP%20v1.2-18181b?style=flat-square&labelColor=09090b)](#daw-plugins-vst3--clap-v12)
 [![License](https://img.shields.io/badge/license-MIT-52525b?style=flat-square&labelColor=09090b)](LICENSE)
 
 **English** · [한국어 (Korean)](README.ko.md) · [Roadmap](docs/ROADMAP.md) · [Website](https://neuralrigstudio.seltum.xyz)
 
-[Quick Start](#quick-start) · [Audio & Presets](#universal-audio--first-run-showcase-presets) · [DAW Plugins](#daw-plugins-vst3--clap-v12) · [Custom SPICE & MCP](#creating-custom-pedals-amps--cabinets) · [Benchmark Suite](#benchmark-suite) · [Cloud & OTA](#cloud-sync-gear-hub--ota) · [Build](#building-from-source)
+[Quick Start](#quick-start) · [Audio & Presets](#universal-audio--first-run-showcase-presets) · [Practice & Stage HUD](#practice-calibration--stage-hud) · [DAW Plugins](#daw-plugins-vst3--clap-v12) · [Custom SPICE & MCP](#creating-custom-pedals-amps--cabinets) · [Benchmark Suite](#benchmark-suite) · [Cloud & OTA](#cloud-sync-gear-hub--ota) · [Build](#building-from-source)
 
 </div>
 
 ---
 
-**NeuralRig Studio** is a real-time guitar signal processor, physical MNA SPICE circuit simulator, Neural Amp Modeler (`.nam`) host, and native VST3/CLAP DAW plugin written in C# (`.NET 10`, `AVX2`/`FMA`), C++20, and React 19 + WebView2.
+**NeuralRig Studio** is a real-time guitar, bass, and acoustic signal processor, physical MNA SPICE circuit simulator, Neural Amp Modeler (`.nam`) host, and native VST3/CLAP DAW plugin written in C# (`.NET 10`, `AVX2`/`FMA`), C++20, and React 19 + WebView2.
 
 All DSP kernels run inside the native managed or NativeAOT audio thread with no background Python runtime, enforcing **`0 B` heap allocation per audio callback block** across 4x HIIR polyphase oversampling, Newton-Raphson transistor/diode solvers, Koren 12AX7 triode preamps, symbolic KCL tone stacks, 16,384-tap Zero-Latency Partitioned FFT cabinet convolution, and `Vector256<float>` neural inference (`WaveNet`, `LSTM`, `ConvNet`).
 
@@ -32,7 +32,7 @@ All DSP kernels run inside the native managed or NativeAOT audio thread with no 
 ## Quick Start
 
 ### Option 1: Unified Windows Installer (`Setup.exe`)
-1. Download `NeuralRigStudio-v3.2.0-Setup-win-x64.exe` from [GitHub Releases](https://github.com/srain0626/NeuralRigStudio/releases).
+1. Download `NeuralRigStudio-v3.3.0-Setup-win-x64.exe` from [GitHub Releases](https://github.com/srain0626/NeuralRigStudio/releases).
 2. Run the installer and select optional DAW plugin targets. It installs:
    - `NeuralRigStudio.exe` and `NeuralRigMcp.exe` under `%LOCALAPPDATA%\Programs\NeuralRigStudio`
    - Optional VST3 bundle to `%LOCALAPPDATA%\Programs\Common\VST3\NeuralRigStudio.vst3`
@@ -40,13 +40,13 @@ All DSP kernels run inside the native managed or NativeAOT audio thread with no 
    - Start Menu / Desktop shortcuts, remembered silent OTA options (`HKCU\Software\NeuralRigStudio\Installer`), and Add/Remove Programs uninstall support
 
 ### Option 2: Portable Standalone & Plugin Zips
-- **Standalone EXE**: Download `NeuralRigStudio-v3.2.0-win-x64-standalone.exe` and run directly (`wwwroot_bundle` unpacks under `%LOCALAPPDATA%\NeuralRigStudio` on first launch).
-- **DAW Plugin Zips**: Extract `NeuralRigStudio-v3.2.0-VST3-win-x64.zip` into your VST3 folder or `NeuralRigStudio-v3.2.0-CLAP-win-x64.zip` into your CLAP folder.
+- **Standalone EXE**: Download `NeuralRigStudio-v3.3.0-win-x64-standalone.exe` and run directly (`wwwroot_bundle` unpacks under `%LOCALAPPDATA%\NeuralRigStudio` on first launch).
+- **DAW Plugin Zips**: Extract `NeuralRigStudio-v3.3.0-VST3-win-x64.zip` into your VST3 folder or `NeuralRigStudio-v3.3.0-CLAP-win-x64.zip` into your CLAP folder.
 
 ### First-Run Flow
 1. **Account or Guest Mode**: Sign in with Google (Cloud Settings Sync and Community Gear Hub) or click **Continue as Guest (Offline Mode)** to play offline without an account.
-2. **Guided Setup & Themes**: A 6-step walkthrough covers Audio I/O patching, 8 showcase presets (`1A`–`2D`), the 2x8 signal chain, AI Tone Architect, custom SPICE creation, and `RigBench`. All modals support 5 themes (`Putty`, `Carbon`, `Zine`, `Field`, `Cobalt`) and KO/EN switching (click **GUIDE** to replay).
-3. **Connect Your Guitar**: Open **Audio I/O** to pick your ASIO driver or WASAPI device (`Mono` or `Stereo` pair), then balance headroom with the header **IN/OUT** gain controls and peak clip-hold meters.
+2. **Guided Setup & Themes**: A 6-step walkthrough covers Audio I/O patching, 12 showcase presets (`1A`–`2D`, plus Bass/Acoustic `3A`–`3D`), the 2x8 signal chain, AI Tone Architect, custom SPICE creation, and `RigBench`. All modals support 5 themes (`Putty`, `Carbon`, `Zine`, `Field`, `Cobalt`) and KO/EN switching (click **GUIDE** to replay).
+3. **Connect Your Instrument**: Open **Audio I/O** to pick your ASIO driver or WASAPI device (`Mono` or `Stereo` pair), then click **AUTO** in the top I/O strip to calibrate `InputGainDb` to `-6 dBFS` headroom or cycle the output limiter (`SOFT` / `LIMIT` / `AUTO-LVL`).
 
 ---
 
@@ -58,7 +58,7 @@ All DSP kernels run inside the native managed or NativeAOT audio thread with no 
 - **Driverless WASAPI Capture (`WASAPI`)**: Captures line-in audio with Raw APO bypass and `44.1 kHz <-> 48 kHz` zero-allocation windowed-sinc resampling.
 - **Dual-ASIO (`AsioOut`)**: Independent ASIO input and output devices.
 
-Eight showcase presets are preloaded in banks `1A`–`2D`:
+Twelve factory presets across Banks `1`–`3` (guitar, bass, and acoustic) ship ready to play:
 
 | Bank | Preset | Topology Summary |
 |:---|:---|:---|
@@ -70,8 +70,22 @@ Eight showcase presets are preloaded in banks `1A`–`2D`:
 | `2B` | **Cathedral Shimmer Wash** | SP Comp -> AC30 -> Alnico Blue -> CE-2 -> TimeLine Tape Delay -> blueSky Shimmer |
 | `2C` | **LA Hot-Rod Brown Lead** | Gate -> EP Booster -> BE-100 Brown Eye -> 1960BV V30 -> Analog BBD Delay |
 | `2D` | **Psychedelic '68 Fuzz** | Cry Baby Wah -> Ge AC128 Fuzz Face -> Plexi 100 -> Uni-Vibe -> Spring Tank |
+| `3A` | **Classic SVT Fridge Bass** | LA-2A Opto -> Pultec EQ -> Rock SVT Bass Head + 8x10 Sealed Bass Fridge IR |
+| `3B` | **Modern B7K Djent Bass** | Gate -> 1176 -> Nordic B7K (220 Hz clean-low / CMOS drive) + 4x10 Cab + Clean Bass DI parallel |
+| `3C` | **Studio Dreadnought Acoustic** | Opto Comp -> Acoustic Pre (55 Hz HPF + Anti-FB Notch) + Dreadnought Body IR -> CE-2 -> Hall |
+| `3D` | **Nylon Fingerstyle Concert** | Acoustic Pre -> Classical Nylon Concert IR -> TimeLine Delay -> BigSky Reverb |
 
-Catalog search matches both safe aliases (`Green Screamer 808`, `Brit 800 Lead`) and hardware model names (`Ibanez TS808`, `Marshall JCM800`).
+Catalog search matches both safe aliases (`Green Screamer 808`, `Nordic B7K Dark Bass`) and hardware model names (`Ibanez TS808`, `Darkglass B7K Ultra`, `Ampeg SVT`).
+
+---
+
+## Practice, Calibration & Stage HUD
+
+- **Auto Input Calibration (`AUTO`)**: Captures raw pre-trim transient peak over a 2.5s window and writes `InputGainDb` to target `-6 dBFS` headroom (`0 B` RT allocation).
+- **Output Limiter & Loudness Mode**: Cycle `SOFT` (`SoftKneeCeiling`), `LIMIT` (`Brickwall` `-0.3 dBFS` hard ceiling), or `AUTO-LVL` (`-42 dBFS` gated RMS loudness normalizer targeting `-14 LUFS`).
+- **Editing Workflow**: 50-step chain Undo/Redo (`Ctrl+Z` / `Ctrl+Y`), instant `A/B` patch snapshot compare, and slot Copy/Paste (`Ctrl+C` / `Ctrl+V` or right-click menu).
+- **MR Practice Deck & Built-in Metronome**: Set independent `A-B` loop points, adjust playback speed (`0.50x`–`1.50x`) and pitch (`-6`..`+6` semitones) via zero-allocation dual-grain 2048-pt Hann OLA synthesis, or enable the `CLICK` tab (`3/4`, `4/4`, `5/4`, `6/8`, quarter/eighth subdivisions).
+- **Fullscreen Stage HUD (`STAGE` / `Shift+S`)**: High-contrast dark stage overlay with giant tuner readout, 8 scene stomp tiles (`1`–`8`), tap tempo + click beat pulse, I/O meters, and persistent **Setlist** ordering.
 
 ---
 
@@ -91,7 +105,7 @@ Both formats embed the React 19 UI inside a native Win32 child `HWND` + WebView2
 2. **Install `neuralrig-mcp`** across AI clients (Claude Desktop, Claude Code, Cursor, Windsurf, OpenAI Codex CLI, Gemini CLI, Antigravity):
    ```bash
    # From the GitHub Release tarball (recommended offline/local package)
-   npm install -g ./neuralrig-mcp-3.2.0.tgz
+   npm install -g ./neuralrig-mcp-3.3.0.tgz
    neuralrig-mcp install --client all
 
    # Verify Studio named pipe connectivity
@@ -109,7 +123,7 @@ See [docs/MCP_INTEGRATION.md](docs/MCP_INTEGRATION.md) for full tool schemas.
 
 Run **BENCH** in the header (or `RigBench.exe`) to verify quantitative hardware similarity, latency, and RT safety (`RigBenchmarkSuite.cs`):
 - **Hardware Similarity (`98.2%` suite average)**: TS808 `.AC` 720 Hz mid-hump (`97.6%`), SD-1 asymmetric H2 vs TS808 (`99.2%`), AC128 Fuzz Face MNA bias (`98.5%`), '65 Twin Reverb 12AX7 + FMV tone stack (`95.9%`), NAM WaveNet boundary invariance (`100.0%`).
-- **Real-Time Budget & v3.2 Plugin Gate**: `64`/`128`/`256`-frame blocks @ 48 kHz under `1.333 ms` budget with `0 B` RT allocation across audio callbacks, parameter automation, MIDI CC/PC, PPQ transport sync, and PDC/tail reporting.
+- **Real-Time Budget, v3.2 DAW & v3.3 Practice Gate**: `64`/`128`/`256`-frame blocks @ 48 kHz under `1.333 ms` budget with `0 B` RT allocation across audio callbacks, parameter automation, MIDI CC/PC, PPQ sync, PDC/tail, Bass/Acoustic chains, `Brickwall`/`AutoLevel` limiters, Auto Input Calibration, and `MixMetronomeRt`.
 - **16-Slot Stress**: 16-slot Serial, 16-slot Parallel Dual-Amp Matrix, 4-stage `SoftKneeCeiling`, and MNA SPICE (x2) + 8,192-tap Partitioned FFT Cab IR.
 
 ---
@@ -145,8 +159,8 @@ node packages/neuralrig-mcp/test/verify-mcp.mjs
 npm --prefix cloud ci
 npm --prefix cloud run build
 
-# 4. Build & verify all v3.2.0 release artifacts (Setup, Standalone, VST3.zip, CLAP.zip, MCP .tgz, SHA256SUMS.txt)
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Version 3.2.0
+# 4. Build & verify all v3.3.0 release artifacts (Setup, Standalone, VST3.zip, CLAP.zip, MCP .tgz, SHA256SUMS.txt)
+powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1 -Version 3.3.0
 # Pass -SkipPlugins to skip C++20 VST3/CLAP builds when only testing Desktop/Standalone
 ```
 

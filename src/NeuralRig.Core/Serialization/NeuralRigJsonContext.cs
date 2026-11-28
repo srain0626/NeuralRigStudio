@@ -107,6 +107,8 @@ public sealed class NamFileExportDto
 [JsonSerializable(typeof(RefreshTokenPayload))]
 [JsonSerializable(typeof(OtaCheckResultDto))]
 [JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(List<string>))]
+[JsonSerializable(typeof(string[]))]
 public sealed partial class NeuralRigJsonContext : JsonSerializerContext
 {
     private static readonly JsonElement CachedTanhElement = ParseLiteralJson("\"Tanh\"");

@@ -1,7 +1,7 @@
-; NeuralRig Studio v3.2.0 Windows Installer Script (Inno Setup 6)
+; NeuralRig Studio v3.3.0 Windows Installer Script (Inno Setup 6)
 
 #ifndef AppVersion
-  #define AppVersion "3.2.0"
+  #define AppVersion "3.3.0"
 #endif
 
 [Setup]

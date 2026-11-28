@@ -1,7 +1,7 @@
 {
   "name": "neuralrig-mcp",
-  "version": "3.2.0",
-  "description": "Universal MCP server and multi-AI provider installer for NeuralRig Studio (75+ pedals/amps/cabs, MNA SPICE schematic solver, live audio bridge)",
+  "version": "3.3.0",
+  "description": "Universal MCP server and multi-AI provider installer for NeuralRig Studio (80+ pedals/amps/cabs, MNA SPICE schematic solver, live audio bridge)",
   "type": "module",
   "license": "MIT",
   "author": "Ray Kim <38514329+srain0626@users.noreply.github.com>",

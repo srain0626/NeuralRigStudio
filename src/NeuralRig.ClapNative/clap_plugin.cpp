@@ -20,7 +20,7 @@ constexpr const char* kVendor = "NeuralRig Audio";
 constexpr const char* kUrl = "https://neuralrigstudio.seltum.xyz";
 constexpr const char* kManualUrl = "https://github.com/srain0626/NeuralRigStudio";
 constexpr const char* kSupportUrl = "https://github.com/srain0626/NeuralRigStudio/issues";
-constexpr const char* kVersion = "3.2.0";
+constexpr const char* kVersion = "3.3.0";
 constexpr const char* kDescription = "AVX2/FMA Neural Amp Modeler + MNA SPICE 2x8 Guitar Multi-FX";
 
 const char* const kPluginFeatures[] = {

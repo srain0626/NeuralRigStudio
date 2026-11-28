@@ -292,6 +292,153 @@ RunWhiteBoxVerification();
     Console.WriteLine("[PASS] Platform Gate (LogSanitizer PII/Secret Scrub + OTA Choice/Force SemVer Policy + Community Hub SPICE Safety + JWT Expiry & Prompt Policy)");
 }
 
+// 10) Practice & Stage Readiness DSP Gate (Bass/Acoustic Blocks & IRs, Brickwall/AutoLevel Limiter, Auto Input Cal, Metronome)
+{
+    const int sr = 48000;
+    const int frames = 256;
+    var tp = new ToneProcessor { Mode = ToneMode.SignalChain };
+    tp.Prepare(frames, sr);
+    var l = new float[frames];
+    var r = new float[frames];
+
+    static SignalChainConfigDto BuildV33Chain(string ampId, string cabId)
+    {
+        var cfg = new SignalChainConfigDto { RoutingMode = (int)ChainRoutingMode.Serial };
+        for (int i = 0; i < SignalChainConfigDto.SlotCount; i++)
+            cfg.Slots[i] = new ChainSlotDto { Index = i, ModelId = "", Enabled = false, Params = new float[8] };
+        var ampMeta = AntigravityToneArchitect.Catalog[ampId];
+        var pa = new float[8];
+        Array.Copy(ampMeta.Defaults, pa, Math.Min(8, ampMeta.Defaults.Length));
+        cfg.Slots[0] = new ChainSlotDto { Index = 0, ModelId = ampId, Enabled = true, Params = pa };
+        var cabMeta = AntigravityToneArchitect.Catalog[cabId];
+        var pc = new float[8];
+        Array.Copy(cabMeta.Defaults, pc, Math.Min(8, cabMeta.Defaults.Length));
+        cfg.Slots[1] = new ChainSlotDto { Index = 1, ModelId = cabId, Enabled = true, Params = pc };
+        return cfg;
+    }
+
+    var combos = new[]
+    {
+        ("amp_svt", "cab_bass810", 82.41f),
+        ("amp_b7k", "cab_bass410", 110f),
+        ("amp_bass_di", "cab_bass410", 98f),
+        ("amp_acoustic", "cab_ac_dread", 196f),
+        ("amp_acoustic", "cab_ac_om", 246.94f),
+        ("amp_acoustic", "cab_ac_nylon", 261.63f),
+    };
+    foreach (var (ampId, cabId, freq) in combos)
+    {
+        tp.Chain.UpdateChain(BuildV33Chain(ampId, cabId));
+        for (int w = 0; w < 16; w++)
+        {
+            for (int i = 0; i < frames; i++)
+                l[i] = r[i] = 0.22f * MathF.Sin(2f * MathF.PI * freq * ((w * frames) + i) / sr);
+            tp.Process(l, r, frames);
+        }
+        long a0 = GC.GetAllocatedBytesForCurrentThread();
+        float maxPk = 0f;
+        for (int b = 0; b < 64; b++)
+        {
+            for (int i = 0; i < frames; i++)
+                l[i] = r[i] = 0.22f * MathF.Sin(2f * MathF.PI * freq * (((b + 16) * frames) + i) / sr);
+            tp.Process(l, r, frames);
+            for (int i = 0; i < frames; i++)
+            {
+                if (!float.IsFinite(l[i]) || !float.IsFinite(r[i]))
+                    throw new Exception($"v3.3 non-finite sample in {ampId}+{cabId}");
+                maxPk = MathF.Max(maxPk, MathF.Max(MathF.Abs(l[i]), MathF.Abs(r[i])));
+            }
+        }
+        long alloc = GC.GetAllocatedBytesForCurrentThread() - a0;
+        if (alloc != 0 || maxPk < 0.005f)
+            throw new Exception($"v3.3 Bass/Acoustic gate failed for {ampId}+{cabId}: alloc={alloc}, peak={maxPk}");
+    }
+
+    // Brickwall & AutoLevel Limiter checks (0 B RT alloc, via SignalChain FinalizeStereoSampleRt)
+    var emptyCfg = new SignalChainConfigDto { OutputGainDb = 12f };
+    for (int i = 0; i < SignalChainConfigDto.SlotCount; i++)
+        emptyCfg.Slots[i] = new ChainSlotDto { Index = i, ModelId = "", Enabled = false, Params = new float[8] };
+    tp.Mode = ToneMode.SignalChain;
+    tp.Chain.UpdateChain(emptyCfg);
+    tp.LimiterMode = OutputLimiterMode.Brickwall;
+    for (int w = 0; w < 8; w++)
+    {
+        for (int i = 0; i < frames; i++) l[i] = r[i] = 0.8f * MathF.Sin(2f * MathF.PI * 220f * i / sr);
+        tp.Process(l, r, frames);
+    }
+    long aBrick0 = GC.GetAllocatedBytesForCurrentThread();
+    float brickPeak = 0f;
+    for (int b = 0; b < 32; b++)
+    {
+        for (int i = 0; i < frames; i++) l[i] = r[i] = 0.8f * MathF.Sin(2f * MathF.PI * 220f * i / sr);
+        tp.Process(l, r, frames);
+        for (int i = 0; i < frames; i++) brickPeak = MathF.Max(brickPeak, MathF.Max(MathF.Abs(l[i]), MathF.Abs(r[i])));
+    }
+    long aBrick = GC.GetAllocatedBytesForCurrentThread() - aBrick0;
+    if (aBrick != 0 || brickPeak > 0.99f)
+        throw new Exception($"Brickwall limiter gate failed: alloc={aBrick}, peak={brickPeak}");
+
+    emptyCfg.OutputGainDb = 0f;
+    tp.Chain.UpdateChain(emptyCfg);
+    tp.LimiterMode = OutputLimiterMode.AutoLevel;
+    double autoFirstSumSq = 0, autoLastSumSq = 0;
+    for (int w = 0; w < 4; w++)
+    {
+        for (int i = 0; i < frames; i++) l[i] = r[i] = 0.10f * MathF.Sin(2f * MathF.PI * 220f * i / sr);
+        tp.Process(l, r, frames);
+    }
+    long aAuto0 = GC.GetAllocatedBytesForCurrentThread();
+    for (int b = 0; b < 400; b++)
+    {
+        for (int i = 0; i < frames; i++) l[i] = r[i] = 0.10f * MathF.Sin(2f * MathF.PI * 220f * i / sr);
+        tp.Process(l, r, frames);
+        if (b < 4) for (int i = 0; i < frames; i++) autoFirstSumSq += l[i] * l[i];
+        if (b >= 396) for (int i = 0; i < frames; i++) autoLastSumSq += l[i] * l[i];
+    }
+    long aAuto = GC.GetAllocatedBytesForCurrentThread() - aAuto0;
+    if (aAuto != 0 || autoLastSumSq <= autoFirstSumSq * 1.15)
+        throw new Exception($"AutoLevel gate failed: alloc={aAuto}, firstSq={autoFirstSumSq:F4}, lastSq={autoLastSumSq:F4}");
+
+    // Auto Input Calibration (-12 dBFS raw sine -> ~+6.0 dB recommended trim to hit -6 dBFS target, 0 B RT alloc)
+    tp.LimiterMode = OutputLimiterMode.SoftKnee;
+    tp.StartInputCalibration(0f, 1.0f);
+    for (int w = 0; w < 2; w++)
+    {
+        for (int i = 0; i < frames; i++) l[i] = r[i] = 0.2512f * MathF.Sin(2f * MathF.PI * 220f * i / sr);
+        tp.Process(l, r, frames);
+    }
+    long aCal0 = GC.GetAllocatedBytesForCurrentThread();
+    for (int b = 0; b < 192; b++)
+    {
+        for (int i = 0; i < frames; i++) l[i] = r[i] = 0.2512f * MathF.Sin(2f * MathF.PI * 220f * i / sr);
+        tp.Process(l, r, frames);
+    }
+    long aCal = GC.GetAllocatedBytesForCurrentThread() - aCal0;
+    var calSnap = tp.GetCalibrationSnapshot();
+    if (aCal != 0 || !calSnap.Done || calSnap.TooQuiet || calSnap.SuggestedDb < 5.4f || calSnap.SuggestedDb > 6.6f)
+        throw new Exception($"AutoInputCalibration gate failed: alloc={aCal}, snap={calSnap}");
+
+    // Metronome RT mix check (0 B RT alloc + audible click impulse)
+    tp.SetMetronome(enabled: true, volume: 0.8f, beatsPerBar: 4, subdiv: 1);
+    Array.Clear(l);
+    Array.Clear(r);
+    tp.MixMetronomeRt(l, r, frames, 120f);
+    long aMetro0 = GC.GetAllocatedBytesForCurrentThread();
+    float metroPeak = 0f;
+    for (int b = 0; b < 100; b++)
+    {
+        Array.Clear(l);
+        Array.Clear(r);
+        tp.MixMetronomeRt(l, r, frames, 120f);
+        for (int i = 0; i < frames; i++) metroPeak = MathF.Max(metroPeak, MathF.Abs(l[i]));
+    }
+    long aMetro = GC.GetAllocatedBytesForCurrentThread() - aMetro0;
+    if (aMetro != 0 || metroPeak < 0.05f)
+        throw new Exception($"Metronome RT gate failed: alloc={aMetro}, peak={metroPeak}");
+
+    Console.WriteLine($"[PASS] v3.3 Practice & Stage Gate (Bass/Acoustic 6 chains + Brickwall max={brickPeak:F3} + AutoCal={calSnap.SuggestedDb:+0.0;-0.0}dB + Metronome, RT alloc: 0 B)");
+}
+
 static ToneProfile BenchmarkWaveNetPreset(string label, (int inSz, int ch, int headSz, int[] dils, bool headBias)[] specs)
 {
     var cfg = MakeTestWaveNetConfig(specs, out var flatWeights);

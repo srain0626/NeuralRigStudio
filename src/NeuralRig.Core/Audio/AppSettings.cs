@@ -49,6 +49,8 @@ public sealed class AppSettings
     public WhiteBoxParams WhiteBox { get; set; } = new();
     public SignalChainConfigDto SignalChain { get; set; } = new();
     public bool IoGainLock { get; set; }
+    public int OutputLimiterMode { get; set; } // 0=SoftKnee, 1=Brickwall, 2=AutoLevel
+    public List<string> SetlistPresetIds { get; set; } = new();
     public List<SignalChainConfigDto> SavedPresets { get; set; } = new();
     public List<GuitarProfileDto> GuitarProfiles { get; set; } = new();
     public string? ActiveGuitarProfileId { get; set; }

@@ -68,7 +68,7 @@ public sealed class Vst3ClassInfoDto
     public string Vendor { get; set; } = "NeuralRig Audio";
 
     [JsonPropertyName("Version")]
-    public string Version { get; set; } = "3.2.0";
+    public string Version { get; set; } = "3.3.0";
 
     [JsonPropertyName("SDKVersion")]
     public string SdkVersion { get; set; } = "VST 3.7.11";
@@ -92,7 +92,7 @@ public sealed class Vst3ModuleInfoDto
     public string Name { get; set; } = "NeuralRig Studio";
 
     [JsonPropertyName("Version")]
-    public string Version { get; set; } = "3.2.0";
+    public string Version { get; set; } = "3.3.0";
 
     [JsonPropertyName("Factory Info")]
     public Vst3FactoryInfoDto FactoryInfo { get; set; } = new();
@@ -152,8 +152,13 @@ public sealed record PluginBackingStateDto(
     float Volume,
     double PositionSec,
     double DurationSec,
-    string FileName,
-    string FilePath);
+    string Name,
+    string Path,
+    double LoopASec = 0,
+    double LoopBSec = 0,
+    bool AbEnabled = false,
+    float Speed = 1.0f,
+    int PitchSemitones = 0);
 
 public sealed record PluginMidiLearnTargetDto(string TargetKind, int SlotIndex, int ParamIndex, int SceneIndex);
 
@@ -218,6 +223,8 @@ public sealed class PluginTelemetryDataDto
     public float InMeterL { get; set; }
     public float InMeterR { get; set; }
     public bool InClip { get; set; }
+    public InputCalibrationSnapshot AutoCal { get; set; }
+    public MetronomeSnapshot Metronome { get; set; }
     public GuitarAnalysisLiveStateDto? GuitarAnalysis { get; set; }
     public PluginLatencyDto? Latency { get; set; }
     public PluginCountersDto Counters { get; set; } = new();
@@ -240,6 +247,10 @@ public sealed class PluginInitSnapshotDto
     public WhiteBoxParams WhiteBox { get; set; } = new();
     public SignalChainConfigDto SignalChain { get; set; } = new();
     public bool IoGainLock { get; set; }
+    public int OutputLimiterMode { get; set; }
+    public List<string> SetlistPresetIds { get; set; } = new();
+    public MetronomeSnapshot Metronome { get; set; }
+    public InputCalibrationSnapshot AutoCal { get; set; }
     public List<SignalChainConfigDto> SavedPresets { get; set; } = new();
     public List<GuitarProfileDto> GuitarProfiles { get; set; } = new();
     public string ActiveGuitarProfileId { get; set; } = "";
@@ -251,7 +262,7 @@ public sealed class PluginInitSnapshotDto
     public PluginMidiSnapshotDto Midi { get; set; } = new();
     public CustomDeviceSpecDto[] CustomDevices { get; set; } = Array.Empty<CustomDeviceSpecDto>();
     public bool IsAudioRunning { get; set; }
-    public string AppVersion { get; set; } = "3.2.0";
+    public string AppVersion { get; set; } = "3.3.0";
     public CloudStateDto CloudState { get; set; } = new();
 }
 
@@ -291,6 +302,13 @@ public sealed class PluginIoGainResDto
     public float InputGainDb { get; set; }
     public float OutputGainDb { get; set; }
     public bool IoGainLock { get; set; }
+    public int OutputLimiterMode { get; set; }
+}
+
+public sealed class PluginSetlistResDto
+{
+    public bool Ok { get; set; } = true;
+    public List<string> SetlistPresetIds { get; set; } = new();
 }
 
 public sealed class PluginWhiteBoxResDto
@@ -567,6 +585,10 @@ public sealed class PluginToneHubCatalogResDto
 [JsonSerializable(typeof(CustomDeviceSpecDto[]))]
 [JsonSerializable(typeof(CloudStateDto))]
 [JsonSerializable(typeof(TunerSnapshot))]
+[JsonSerializable(typeof(InputCalibrationSnapshot))]
+[JsonSerializable(typeof(MetronomeSnapshot))]
+[JsonSerializable(typeof(PluginSetlistResDto))]
+[JsonSerializable(typeof(List<string>))]
 public sealed partial class PluginJsonContext : JsonSerializerContext
 {
 }
