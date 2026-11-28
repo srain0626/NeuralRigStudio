@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T03:57:00+09:00",
+  "title": "Design System: NeuralRig Studio",
+  "extensions": {
+    "colorMeta": {
+      "mist-canvas": {
+        "role": "neutral",
+        "displayName": "Silver-Mist Canvas",
+        "canonical": "#d5dcd9",
+        "tonalRamp": ["#1d2220", "#353e3b", "#505c58", "#6d7c77", "#8c9c96", "#aebcb7", "#cad5d1", "#eef2f0"]
+      },
+      "mist-card": {
+        "role": "neutral",
+        "displayName": "Mist Paper Card",
+        "canonical": "#f4f6f5",
+        "tonalRamp": ["#202422", "#3a403d", "#565f5b", "#75807b", "#96a29d", "#b8c2be", "#dbe2df", "#f4f6f5"]
+      },
+      "mist-ink": {
+        "role": "neutral",
+        "displayName": "Obsidian Text Ink",
+        "canonical": "#0b0e10",
+        "tonalRamp": ["#0b0e10", "#1e2428", "#343d42", "#4e595f", "#6d7980", "#919ca2", "#b9c2c7", "#e6ebed"]
+      },
+      "obsidian-canvas": {
+        "role": "neutral",
+        "displayName": "Obsidian Night Canvas",
+        "canonical": "#0a0f12",
+        "tonalRamp": ["#070a0d", "#0a0f12", "#141d22", "#223038", "#364954", "#546b78", "#8399a6", "#c6d4dc"]
+      },
+      "oled-stage": {
+        "role": "neutral",
+        "displayName": "Recessed OLED Stage",
+        "canonical": "#0d1113",
+        "tonalRamp": ["#070a0d", "#0d1113", "#182024", "#273339", "#3c4c54", "#596c76", "#8396a0", "#c2ced4"]
+      },
+      "tangerine-signal": {
+        "role": "primary",
+        "displayName": "Tangerine Signal",
+        "canonical": "#ff6b24",
+        "tonalRamp": ["#3d1404", "#6b2407", "#9e380d", "#d14e15", "#ff6b24", "#ff8d52", "#ffb48a", "#ffe0ce"]
+      },
+      "tangerine-warm": {
+        "role": "primary",
+        "displayName": "Amber Warm Glow",
+        "canonical": "#ff8c42",
+        "tonalRamp": ["#3d1b06", "#6a310c", "#9c4a14", "#ce6720", "#ff8c42", "#ffa76c", "#ffc69e", "#ffe6d4"]
+      },
+      "signal-live-start": {
+        "role": "secondary",
+        "displayName": "Engine Emerald Live",
+        "canonical": "#10b981",
+        "tonalRamp": ["#042f20", "#074f37", "#0b724f", "#0e9668", "#10b981", "#38cb99", "#78deba", "#c5f4e3"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display (Paperlogy 300)",
+        "purpose": "Hero preset names, workspace H1 titles, and landing display headlines."
+      },
+      "headline": {
+        "displayName": "Headline (Paperlogy 300)",
+        "purpose": "Spotlight tour headers, modal titles, and stage HUD song readouts."
+      },
+      "title": {
+        "displayName": "Title (Paperlogy 300/400)",
+        "purpose": "Card headers, sheet headers, and popover group titles."
+      },
+      "body": {
+        "displayName": "Body (SUIT Variable)",
+        "purpose": "Primary UI labels, buttons, tooltips, and list items with word-break: keep-all."
+      },
+      "label": {
+        "displayName": "Telemetry Mono (IBM Plex Mono)",
+        "purpose": "Numeric readouts (dB, ms, BPM, Hz) with tabular-nums, whisper headers, and kbd badges."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-lift",
+        "value": "0 14px 36px rgba(11, 14, 16, 0.08)",
+        "purpose": "Rest elevation for Mist surface cards."
+      },
+      {
+        "name": "obsidian-stage",
+        "value": "0 26px 56px rgba(11, 14, 16, 0.18)",
+        "purpose": "Deep console stage separation on light and dark canvases."
+      },
+      {
+        "name": "liquid-dock-light",
+        "value": "inset 0 1px 0.5px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(11, 14, 16, 0.06), 0 16px 40px rgba(11, 14, 16, 0.15), 0 2px 8px rgba(11, 14, 16, 0.06)",
+        "purpose": "Frosted floating capsule specular top edge and ambient drop shadow."
+      },
+      {
+        "name": "signal-glow",
+        "value": "0 6px 20px rgba(255, 107, 36, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28)",
+        "purpose": "Tactile Tangerine LED illumination under active CTA and recording controls."
+      },
+      {
+        "name": "floating-sheet",
+        "value": "0 24px 64px rgba(11, 14, 16, 0.22)",
+        "purpose": "Dock-clearing bottom sheets and contextual popovers."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-illuminate",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "260-320ms smooth LED button color, border, glow, and press transitions."
+      },
+      {
+        "name": "ease-emerge",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "240ms upward popovers (.nr-popover-anim), 300ms floating sheets (.nr-float-up), and intro reveals."
+      },
+      {
+        "name": "press-tactile",
+        "value": "scale(0.965) / 100ms",
+        "purpose": "Immediate mechanical detent feel on non-disabled button :active states."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "stage-max", "value": "1300px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Signal Primary Button",
+      "kind": "button",
+      "refersTo": "button-signal",
+      "description": "High-priority CTA with Tangerine illumination, top specular rim, and tactile press detent.",
+      "html": "<button class=\"ds-btn-signal\" type=\"button\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polygon points=\"5 3 19 12 5 21 5 3\"/></svg><span>Apply Rig</span></button>",
+      "css": ".ds-btn-signal { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 6px 14px; border-radius: 8px; border: 1px solid #ff6b24; background: #ff6b24; color: #ffffff; font-family: \"SUIT Variable\", sans-serif; font-size: 12px; font-weight: 500; letter-spacing: -0.01em; cursor: pointer; box-shadow: 0 6px 20px rgba(255, 107, 36, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.28); transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-signal:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(255, 107, 36, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.36); } .ds-btn-signal:active { transform: scale(0.965); transition-duration: 100ms; } .ds-btn-signal:focus-visible { outline: 2px solid #ff6b24; outline-offset: 2px; }"
+    },
+    {
+      "name": "Keycap Hardware Button",
+      "kind": "button",
+      "refersTo": "button-keycap",
+      "description": "Monospace secondary action button styled after matte studio hardware keycaps.",
+      "html": "<button class=\"ds-btn-keycap\" type=\"button\">VST3 EXPORT</button>",
+      "css": ".ds-btn-keycap { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 28px; padding: 4px 12px; border-radius: 8px; border: 1px solid rgba(11, 14, 16, 0.11); background: #f4f6f5; color: #0b0e10; font-family: \"IBM Plex Mono\", monospace; font-size: 11px; font-weight: 500; cursor: pointer; transition: background-color 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1), transform 220ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-btn-keycap:hover { background: #e2e8e5; box-shadow: 0 4px 12px rgba(11, 14, 16, 0.06); } .ds-btn-keycap:active { transform: scale(0.965); transition-duration: 100ms; }"
+    },
+    {
+      "name": "Liquid Glass Floating Dock",
+      "kind": "nav",
+      "refersTo": "liquid-dock-btn",
+      "description": "Bottom-centered translucent capsule holding primary transport, active recording illumination, and progressive menu trigger.",
+      "html": "<nav class=\"ds-dock\" aria-label=\"Floating Studio Dock\"><button class=\"ds-dock-btn ds-dock-audio\" type=\"button\"><svg width=\"10\" height=\"10\" viewBox=\"0 0 24 24\" fill=\"#ff6b24\"><polygon points=\"5 3 19 12 5 21 5 3\"/></svg><span>Start Audio</span></button><span class=\"ds-dock-sep\"></span><button class=\"ds-dock-btn ds-dock-rec\" type=\"button\"><span class=\"ds-rec-dot\"></span><span>Record</span></button><span class=\"ds-dock-sep\"></span><button class=\"ds-dock-btn\" type=\"button\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\"><line x1=\"4\" y1=\"12\" x2=\"20\" y2=\"12\"/><line x1=\"4\" y1=\"6\" x2=\"20\" y2=\"6\"/><line x1=\"4\" y1=\"18\" x2=\"20\" y2=\"18\"/></svg><span>Menu</span></button></nav>",
+      "css": ".ds-dock { display: inline-flex; align-items: center; gap: 6px; padding: 6px; border-radius: 9999px; backdrop-filter: blur(26px) saturate(190%); background: linear-gradient(145deg, rgba(255, 255, 255, 0.74) 0%, rgba(244, 247, 246, 0.44) 52%, rgba(255, 255, 255, 0.62) 100%); border: 1px solid rgba(255, 255, 255, 0.82); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(11, 14, 16, 0.06), 0 16px 40px rgba(11, 14, 16, 0.15); } .ds-dock-sep { width: 1px; height: 16px; background: rgba(11, 14, 16, 0.12); } .ds-dock-btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 9999px; border: 1px solid transparent; background: transparent; color: #0b0e10; font-family: \"SUIT Variable\", sans-serif; font-size: 12.5px; font-weight: 500; cursor: pointer; transition: all 280ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-dock-btn:hover { background: rgba(255, 255, 255, 0.55); transform: translateY(-1px); } .ds-dock-btn:active { transform: scale(0.96); transition-duration: 100ms; } .ds-dock-audio { background: linear-gradient(180deg, rgba(20, 21, 23, 0.92) 0%, rgba(12, 13, 15, 0.96) 100%); color: #fafafa; border-color: rgba(255, 255, 255, 0.14); } .ds-dock-rec { background: linear-gradient(135deg, #ff6b24 0%, #ff8547 100%); color: #ffffff; box-shadow: 0 8px 26px rgba(255, 107, 36, 0.46), inset 0 1px 0.5px rgba(255, 255, 255, 0.48); } .ds-rec-dot { width: 8px; height: 8px; border-radius: 9999px; background: #ffffff; }"
+    },
+    {
+      "name": "Recessed OLED Hardware Tile",
+      "kind": "custom",
+      "refersTo": "button-oled",
+      "description": "Signal-chain hardware block seated inside the dark Obsidian stage with top Tangerine LED and primary parameter hairline gauge.",
+      "html": "<button class=\"ds-oled-tile\" type=\"button\"><div class=\"ds-tile-head\"><span class=\"ds-tile-cat\">AMP</span><span class=\"ds-tile-led\"></span></div><div class=\"ds-tile-name\">US Deluxe 65</div><div class=\"ds-tile-bar\"><span style=\"width:62%\"></span></div></button>",
+      "css": ".ds-oled-tile { width: 126px; height: 86px; padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255, 107, 36, 0.72); background: #14191c; color: #f5f7f6; display: flex; flex-direction: column; justify-content: space-between; text-align: left; cursor: pointer; box-shadow: 0 0 0 1px #ff6b24, 0 12px 28px rgba(0, 0, 0, 0.45); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 260ms ease; } .ds-oled-tile:hover { transform: translateY(-2px); } .ds-oled-tile:active { transform: scale(0.965); } .ds-tile-head { display: flex; align-items: center; justify-content: space-between; } .ds-tile-cat { font-family: \"IBM Plex Mono\", monospace; font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: #ff6b24; } .ds-tile-led { width: 7px; height: 7px; border-radius: 9999px; background: #ff6b24; box-shadow: 0 0 8px rgba(255, 107, 36, 0.85); } .ds-tile-name { font-family: \"Paperlogy\", sans-serif; font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-tile-bar { height: 2px; border-radius: 9999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; } .ds-tile-bar > span { display: block; height: 100%; background: #ff6b24; border-radius: 9999px; }"
+    },
+    {
+      "name": "Mist Surface Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Daylight elevated surface with Paperlogy light title, mono metadata badge, and soft ambient lift.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-head\"><span class=\"ds-card-title\">Tone Hub &amp; Community</span><span class=\"ds-card-badge\">CURATED</span></div><p class=\"ds-card-desc\">Curated WaveNet captures and 8K cabinet IR bundles.</p></div>",
+      "css": ".ds-card { border-radius: 16px; border: 1px solid rgba(11, 14, 16, 0.11); background: #f4f6f5; color: #0b0e10; padding: 16px; box-shadow: 0 14px 36px rgba(11, 14, 16, 0.08); } .ds-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; } .ds-card-title { font-family: \"Paperlogy\", sans-serif; font-size: 14px; font-weight: 300; letter-spacing: -0.02em; } .ds-card-badge { font-family: \"IBM Plex Mono\", monospace; font-size: 10px; padding: 1px 6px; border-radius: 6px; border: 1px solid rgba(255, 107, 36, 0.4); background: rgba(255, 107, 36, 0.14); color: #ff6b24; } .ds-card-desc { margin: 0; font-family: \"SUIT Variable\", sans-serif; font-size: 12px; color: #51595b; }"
+    },
+    {
+      "name": "Compact Studio Input",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Crisp 32px field with 4px corners and Tangerine focus ring.",
+      "html": "<input class=\"ds-input\" type=\"text\" value=\"1A · Studio Clean\" aria-label=\"Preset Name\" />",
+      "css": ".ds-input { width: 100%; height: 32px; padding: 4px 10px; border-radius: 4px; border: 1px solid rgba(11, 14, 16, 0.15); background: #d5dcd9; color: #0b0e10; font-family: \"SUIT Variable\", sans-serif; font-size: 12px; outline: none; transition: border-color 200ms ease, box-shadow 200ms ease; } .ds-input:focus-visible { border-color: #ff6b24; box-shadow: 0 0 0 2px rgba(255, 107, 36, 0.3); }"
+    },
+    {
+      "name": "HelpHint Inline Micro-Trigger",
+      "kind": "custom",
+      "refersTo": "button-keycap",
+      "description": "Non-button inline ? circle badge that safely sits inside clickable headers without nested <button> DOM violations.",
+      "html": "<span role=\"button\" tabindex=\"0\" class=\"ds-helphint\" aria-label=\"Help\">?</span>",
+      "css": ".ds-helphint { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 9999px; border: 1px solid rgba(81, 89, 91, 0.35); background: rgba(81, 89, 91, 0.12); color: #51595b; font-family: \"IBM Plex Mono\", monospace; font-size: 10px; font-weight: 600; cursor: help; transition: color 200ms ease, border-color 200ms ease, background-color 200ms ease; } .ds-helphint:hover { border-color: rgba(255, 107, 36, 0.6); background: rgba(255, 107, 36, 0.15); color: #ff6b24; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Tactile Studio Atelier",
+    "overview": "NeuralRig Studio의 UI/UX는 정밀 하드웨어 오디오 스튜디오의 물성과 Toss 스타일의 극단적인 점진적 공개(Progressive Disclosure)를 하나로 결합한 디자인 시스템입니다. 평상시 화면에는 현재 프리셋, 씬(A–H), 그리고 중앙의 다크 옵시디언(OLED) 시그널 체인 스테이지만 노출하고, 파라미터 인스펙터·루퍼·오디오 설정·전체 도구는 사용자가 클릭하거나 호출할 때만 하단 플로팅 시트, 상향 팝오버, 커맨드 팔레트(`Ctrl+K` / `/`)로 부드럽게 떠오릅니다.\n\n이 시스템은 차가운 은빛 세이지 회색 캔버스(`Silver-Mist`)와 깊은 흑요석 밤 캔버스(`Obsidian Night`)를 양극단 테마로 가지며, 밝은 작업 공간 한가운데에도 하드웨어 장비처럼 깊이 패여 들어간 다크 OLED 스테이지를 배치하여 시각적 앵커를 형성합니다.",
+    "keyCharacteristics": [
+      "점진적 공개(Progressive Disclosure): 첫 화면에서 복잡한 컨트롤을 숨기고 하단 3버튼 Liquid Glass Floating Dock으로 수납",
+      "이중 명도 + 함몰형 OLED 무대: 밝은 Silver-Mist 캔버스(#d5dcd9) 위에서 다크 옵시디언 스테이지(#0d1113)로 시선 집중",
+      "부드러운 표면 점등(Soft Illumination): 260-320ms cubic-bezier(0.22, 1, 0.36, 1) 전환과 active scale(0.965)",
+      "리스트 넘침 zero 원칙: 모든 목록·셀렉트·배지·ScrollArea에 말줄임(...) 강제"
+    ],
+    "rules": [
+      {
+        "name": "The One Signal Rule.",
+        "body": "한 화면에서 탠저린 신호색(#ff6b24)은 현재 활성 포커스, 선택된 블록, 또는 핵심 CTA 등 전체 시야 면적의 10% 이하로만 점등해 시그널의 희소성과 판독성을 유지합니다.",
+        "section": "colors"
+      },
+      {
+        "name": "The Recessed Stage Rule.",
+        "body": "밝은 Silver-Mist 테마에서도 시그널 체인·오실로스코프·요약 팟(Pod) 같은 핵심 계측 작업대는 반드시 다크 OLED 표면(#0d1113)으로 감싸 콘솔 계기판처럼 대비를 고정합니다.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Readout Rule.",
+        "body": "dB, 레이턴시(ms), BPM, 게인(dB), 주파수(Hz) 등 실시간으로 변하는 모든 숫자는 font-mono tabular-nums를 적용해 값이 변할 때 좌우 흔들림을 차단합니다.",
+        "section": "typography"
+      },
+      {
+        "name": "The Keep-All Discipline.",
+        "body": "모든 한글 UI 본문은 전역 word-break: keep-all을 적용하고, 좁은 목록·셀렉트·배지에는 min-w-0과 truncate를 강제합니다.",
+        "section": "typography"
+      },
+      {
+        "name": "The Quiet Rest Rule.",
+        "body": "정지 상태의 카드와 입력창은 그림자 없이 헤어라인 보더로 경계를 긋고, 부유 독·팝오버·호버 상태에만 입체 그림자를 부여합니다.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Soft Illumination Rule.",
+        "body": "모든 버튼·독 알약·모듈 타일의 상태 전환은 260ms-320ms cubic-bezier(0.22, 1, 0.36, 1)로 부드럽게 점등되며, 클릭 시 100ms scale(0.965) 탄성을 제공합니다.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 모든 테마 전환 시 html[data-theme-switching] + requestAnimationFrame 가드를 사용해 CSS transition 잔상을 제거하고 네이티브 창 프레임 색상도 동기화하세요.",
+      "Do Radix ScrollArea 내부 리스트에 [&>div]:!block [&>div]:w-full [&>div]:min-w-0을 적용해 truncate가 깨지는 현상을 방지하세요.",
+      "Do HelpHint를 클릭 가능한 헤더 안에 넣을 때 <span role=\"button\" tabIndex={0}>과 stopPropagation()을 사용하고 DialogTitle/DialogDescription을 항상 선언하세요.",
+      "Do 중앙 고정 바에 애니메이션을 줄 때 transform 충돌이 일어나지 않게 위치 래퍼와 애니메이션 노드를 분리하세요.",
+      "Do prefers-reduced-motion: reduce 환경에서 모든 전환/애니메이션 시간을 0.01ms로 축소하세요."
+    ],
+    "donts": [
+      "Don't UI 어디에도 브라우저 기본 title=\"...\" 속성을 사용하지 말고 Hint 또는 HelpHint만 사용하세요.",
+      "Don't 텍스트 대신 장식용 유니코드 이모지를 넣지 말고 lucide-react 또는 미니멀 SVG 라인 아이콘만 사용하세요.",
+      "Don't 첫 화면(At Rest)에 오디오 폼·노브·로그·마케팅 카피를 상시 펼치지 마세요.",
+      "Don't 가변 텍스트가 줄바꿈이나 오버플로우로 목록 UI를 벗어나게 두지 마세요."
+    ]
+  }
+}

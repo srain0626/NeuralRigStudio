@@ -30,9 +30,11 @@
 | WinForms & WebView2 | `MainForm.cs` & `Services/RigWebBridge.cs` | `ResolveWwwRoot`, `HandleWebMessage` (`startAutoInputCal`, `setMetronome`, `saveSetlist`), `BuildInitSnapshot`, `McpPipeName` |
 | Bench CLI | `tools/RigBench/Program.cs` | Full DSP + SPICE + `RigBenchmarkSuite` + `Platform Gate` + `v3.3 Practice & Stage Gate` |
 
-## Frontend (`web-ui/src/`), MCP (`packages/`), Cloud (`cloud/`), Packaging (`installer/`, `tools/NeuralRigSetup/`)
+## Frontend (`web-ui/src/`), UI/UX Design System, MCP (`packages/`), Cloud (`cloud/`), Packaging (`installer/`, `tools/NeuralRigSetup/`)
 | Area | Path | Purpose |
 |:---|:---|:---|
+| Design System Spec | `DESIGN.md`, `.impeccable/design.json` | Portable Silver-Mist & Obsidian tokens, shapes, motion, Liquid Glass & OLED rules + CSS snippets |
+| UI/UX Reuse Playbook | `docs/UI_UX_PLAYBOOK.md` | Copy-paste tokens, progressive disclosure, `HelpHint`, `ScrollArea` ellipsis, tour & HUD recipes |
 | Types & Catalog | `web-ui/src/types/rig.ts`, `web-ui/src/data/cortexCatalog.ts` | TS DTO mirrors, 80+ catalog metadata, `1A`–`2D` & Bass/Acoustic `3A`–`3D` presets |
 | Main App Shell | `web-ui/src/App.tsx` | State wiring, Undo/Redo, A/B compare, Slot Copy/Paste, AutoCal auto-apply, `StageHudModal` |
 | Studio Components | `web-ui/src/components/{StageHudModal,CortexGrid,LooperRecorderDeck,BenchmarkDialog,OnboardingTutorialModal,CustomGearGuideDialog,AuthAccountModal,BugReportDialog,OtaUpdateModal,AdminConsoleDialog,ToneHubModal}.tsx` | Stage HUD + Setlist, I/O `AUTO` cal & Limiter pills, MR A-B/Speed/Pitch & `CLICK` metronome |
